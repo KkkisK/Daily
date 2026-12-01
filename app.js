@@ -110,8 +110,9 @@ function renderSettings(){
 function navTo(id){if(!['home','money','food','weight','settings'].includes(id))return;state.page=id;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${id}`));document.querySelectorAll('.tab').forEach(t=>{const active=t.dataset.nav===id;t.classList.toggle('active',active);if(active)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});window.scrollTo({top:0,behavior:'instant'});}
 function openEditor(type,id=null,extra={}){
  const store=({tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets',target:'settings'})[type];if(!store)return;
- const record=id?state[store].find(x=>x.id===id):null;
- if(id&&!record){toast('找不到這筆紀錄');return;}
+ const storedRecord=id?state[store].find(x=>x.id===id):null;
+ if(id&&!storedRecord){toast('找不到這筆紀錄');return;}
+ const record=type==='meal'&&!id&&extra.aiDraft?{...extra.aiDraft,date:state.day,slot:'午餐'}:storedRecord;
  state.editor={type,id};const editing=!!id;
  const titles={tx:'收支',meal:'飲食',weight:'體重',favorite:'常用食物',budget:'每月預算',target:'體重目標'};
  $('modalTitle').textContent=(editing?'編輯':'新增')+titles[type];
@@ -339,6 +340,108 @@ function readFitdaysPaste(src){
  if(arr.length>20000)throw Error('一次最多 20,000 筆');
  return arr.map(fitdaysFromJSON);
 }
+// AI Photo-to-Meal bridge v1.3 — no API token, no direct photo upload, no DB writes before explicit save.
+const AI_PROMPT=`請分析我附上的餐點照片，估計「這整份餐點實際食用份量」的總熱量與蛋白質。若有包裝營養標示，優先使用標示數據。看不清份量或食材時請保守估算，在 notes 說明不確定來源；不要裝作能精確知道用油、醬汁或重量。多種食物請整合成一筆總計。只回傳一個 JSON 物件，不要 Markdown，不要前後解說，也不要使用程式碼區塊，格式如下：
+{
+  "name": "主要餐點名稱（繁體中文）",
+  "portion": "份量描述，例如 1 份／1 杯 360 ml",
+  "calories": 650,
+  "proteinG": 35,
+  "notes": "簡述估算依據與可能誤差，最多 90 字"
+}
+calories 必須是整份餐點的 kcal 數字，proteinG 必須是整份餐點的蛋白質克數數字，不能寫單位或區間，也不要自行代入減重目標。若照片完全無法判斷，請先詢問我食物名稱與份量，不要猜造 JSON。`;
+let aiPhotoObjectUrl=null;
+let aiPhotoFile=null;
+function aiNumeric(v,kind,max){
+ let n=v;
+ if(typeof v==='string'){
+  const clean=v.trim().replaceAll(',','');
+  const pattern=kind==='calories'?/^([0-9]+(?:\.[0-9]{1,2})?)\s*(?:kcal|大卡|千卡)?$/i:/^([0-9]+(?:\.[0-9]{1,2})?)\s*(?:g|克|公克)?$/i;
+  const m=clean.match(pattern);
+  if(!m)throw Error(`${kind==='calories'?'熱量':'蛋白質'}應是單一數字（不要範圍或文字）`);
+  n=Number(m[1]);
+ }
+ if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>max)throw Error(`${kind==='calories'?'熱量':'蛋白質'}數值不合理，請重新檢查`);
+ return Math.round(n*100)/100;
+}
+function parseAIMeal(src){
+ const raw=String(src??'').trim().replace(/^\uFEFF/,'');
+ if(!raw)throw Error('請先貼上 ChatGPT 的營養分析 JSON');
+ if(raw.length>30000)throw Error('內容太長，請只貼一筆餐點的 JSON');
+ let data;
+ try{data=JSON.parse(raw);}catch(_){
+  // Accept a Markdown JSON fence or a short preface/afterword as a convenience.
+  const fence=raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const text=fence?fence[1]:raw;
+  const left=text.indexOf('{'),right=text.lastIndexOf('}');
+  if(left<0||right<=left)throw Error('找不到 JSON；請讓 ChatGPT 只輸出 JSON 物件');
+  try{data=JSON.parse(text.slice(left,right+1));}catch(_){throw Error('JSON 格式不正確。請檢查英文引號、逗號與大括號');}
+ }
+ if(!data||Array.isArray(data)||typeof data!=='object')throw Error('一次只能匯入一筆餐點的 JSON 物件');
+ const name=truncate(data.name??data.foodName??data.food??'',80);
+ const portion=truncate(data.portion??data.serving??'',80);
+ if(!name)throw Error('缺少食物名稱（name）');
+ if(data.calories===undefined||data.calories===null||data.proteinG===undefined||data.proteinG===null)throw Error('缺少 calories 或 proteinG 數字');
+ const calories=aiNumeric(data.calories,'calories',20000);
+ const proteinG=aiNumeric(data.proteinG,'proteinG',2000);
+ const notes=truncate(data.notes??data.assumptions??'',300);
+ return {name,portion,calories,proteinG,notes};
+}
+function updateAITarget(){if($('aiDateTarget'))$('aiDateTarget').textContent=state.day;}
+function setAIPreview(){
+ const el=$('aiResultPreview'),button=$('aiFillMeal'),source=$('aiResultText').value;
+ button.disabled=true;el.className='ai-preview';
+ if(!source.trim()){el.textContent='尚未貼上分析結果。貼上後會顯示估算值供你核對。';return;}
+ try{
+  const meal=parseAIMeal(source);
+  // Use textContent to avoid rendering untrusted model output as HTML.
+  el.className='ai-preview ai-preview-ready';
+  el.textContent=`預覽：${meal.name}\n份量：${meal.portion||'尚未提供'}\n熱量：約 ${numFmt(meal.calories)} kcal｜蛋白質：約 ${numFmt(meal.proteinG)} g${meal.notes?'\n備註（僅供核對）：'+meal.notes:''}\n尚未儲存；下一步可在表單調整日期、餐別與數值。`;
+  button.disabled=false;
+ }catch(err){el.className='ai-preview ai-preview-invalid';el.textContent='無法填入：'+err.message;}
+}
+async function copyAIPrompt(){
+ const text=$('aiPrompt').value;
+ try{if(!navigator.clipboard?.writeText)throw Error('clipboard unavailable');await navigator.clipboard.writeText(text);toast('已複製分析指令，請到 ChatGPT 上傳餐點照片並貼上');}
+ catch(_){const el=$('aiPrompt');el.focus();el.select();toast('請長按已選取的分析指令，點「拷貝」');}
+}
+function focusAIPaste(){const el=$('aiResultText');el.focus();el.select();el.scrollIntoView({block:'center',behavior:'smooth'});toast('請點一下／長按文字框，選擇「貼上」');}
+async function pasteAIClipboard(){
+ try{if(!navigator.clipboard?.readText)throw Error('clipboard unavailable');const data=await navigator.clipboard.readText();if(!data.trim())throw Error('clipboard empty');$('aiResultText').value=data;setAIPreview();}
+ catch(_){focusAIPaste();toast('iPhone 無法直接讀取，請使用文字框內的「貼上」');}
+}
+function fillAIMeal(){
+ let draft;try{draft=parseAIMeal($('aiResultText').value);}catch(err){setAIPreview();toast(err.message);return;}
+ if(!validDate(state.day)){toast('請先設定正確飲食日期');return;}
+ openEditor('meal',null,{aiDraft:draft});
+ $('modalTitle').textContent='確認 AI 估算飲食';
+ const info=document.createElement('p');info.className='ai-editor-note';info.textContent='已自動填入估算值。請確認實際食用份量、日期與餐別，必要時修改熱量及蛋白質，再按「儲存紀錄」。';
+ $('modalFields').prepend(info);
+}
+function updateAIPhoto(event){
+ const file=event.target.files?.[0]||null;
+ if(aiPhotoObjectUrl){URL.revokeObjectURL(aiPhotoObjectUrl);aiPhotoObjectUrl=null;}
+ aiPhotoFile=null;$('aiPhotoArea').hidden=true;
+ if(!file)return;
+ if(!file.type.startsWith('image/')){toast('請選擇照片檔案');event.target.value='';return;}
+ if(file.size>25*1024*1024){toast('照片大於 25MB，請選擇較小的圖片');event.target.value='';return;}
+ aiPhotoFile=file;aiPhotoObjectUrl=URL.createObjectURL(file);
+ $('aiPhotoPreview').src=aiPhotoObjectUrl;$('aiPhotoFileName').textContent=`${file.name||'餐點照片'}（僅本頁預覽，不會儲存）`;
+ $('aiPhotoArea').hidden=false;
+}
+async function shareAIPhoto(){
+ if(!aiPhotoFile){toast('請先選擇照片');return;}
+ try{
+  if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'||!navigator.canShare({files:[aiPhotoFile]}))throw Error('不支援照片分享');
+  await navigator.share({files:[aiPhotoFile],title:'餐點照片'});
+  toast('若分享選單沒有 ChatGPT，請在 ChatGPT 中自行上傳照片');
+ }catch(err){if(err.name!=='AbortError')toast('此裝置無法直接分享至 ChatGPT，請在 ChatGPT 內上傳相同照片');}
+}
+function clearAIPhoto(){
+ if(aiPhotoObjectUrl){URL.revokeObjectURL(aiPhotoObjectUrl);aiPhotoObjectUrl=null;}
+ aiPhotoFile=null;$('aiPhotoInput').value='';$('aiPhotoPreview').removeAttribute('src');$('aiPhotoArea').hidden=true;
+}
+
 function setPasteHint(message,isError=false){
  const el=$('fitdaysPasteHint');el.textContent=message;el.classList.toggle('paste-hint-warning',isError);
 }
@@ -407,7 +510,7 @@ function setupEvents(){
  });
  $('deleteEntry').addEventListener('click',deleteEditor);
  $('moneyMonth').addEventListener('change',e=>{if(validMonth(e.target.value)){state.month=e.target.value;renderMoney();}else toast('月份格式不正確');});
- $('foodDay').addEventListener('change',e=>{if(validDate(e.target.value)){state.day=e.target.value;renderFood();}else toast('日期格式不正確');});
+ $('foodDay').addEventListener('change',e=>{if(validDate(e.target.value)){state.day=e.target.value;renderFood();updateAITarget();}else toast('日期格式不正確');});
  $('entryForm').addEventListener('change',e=>{if(e.target.name==='type'&&state.editor?.type==='tx'){
   const prev=$('f-category')?.value;const cats=CATEGORIES[e.target.value];$('f-category').innerHTML=optionList(cats,cats.includes(prev)?prev:cats[0]);
  }});
@@ -416,6 +519,17 @@ function setupEvents(){
  $('importJsonBtn').addEventListener('click',()=>$('importJson').click());$('importCsvBtn').addEventListener('click',()=>$('importCsv').click());
  $('importJson').addEventListener('change',async(e)=>{try{await importJsonFile(e.target.files[0]);}catch(err){alert('JSON 還原失敗：'+err.message);}finally{e.target.value='';}});
  $('importCsv').addEventListener('change',async(e)=>{try{await importCsvFile(e.target.files[0]);}catch(err){alert('CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
+ $('aiPrompt').value=AI_PROMPT;
+ updateAITarget();
+ $('aiCopyPrompt').addEventListener('click',copyAIPrompt);
+ $('aiPhotoInput').addEventListener('change',updateAIPhoto);
+ $('aiClearPhoto').addEventListener('click',clearAIPhoto);
+ $('aiSharePhoto').addEventListener('click',shareAIPhoto);
+ $('aiResultText').addEventListener('input',setAIPreview);
+ $('aiQuickPaste').addEventListener('click',pasteAIClipboard);
+ $('aiFocusPaste').addEventListener('click',focusAIPaste);
+ $('aiFillMeal').addEventListener('click',fillAIMeal);
+ $('aiClearText').addEventListener('click',()=>{$('aiResultText').value='';setAIPreview();toast('只清除 AI 待填內容，沒有刪除任何正式紀錄');});
  $('importHealthText').addEventListener('click',importFitdaysText);
  $('pasteHealthClipboard').addEventListener('click',pasteHealthClipboard);
  $('focusHealthPaste').addEventListener('click',focusHealthPaste);
@@ -436,5 +550,5 @@ async function boot(){
 }
 boot();
 // Expose pure calculation helpers for local smoke tests only. No private records exposed.
-window.SlowdayMath={localDay,addDays,validDate,validMonth,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste};
+window.SlowdayMath={localDay,addDays,validDate,validMonth,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste,parseAIMeal};
 })();
