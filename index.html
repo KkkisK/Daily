@@ -49,26 +49,23 @@
         <div class="filter-line"><label for="foodDay">紀錄日期</label><input id="foodDay" type="date" aria-label="飲食日期"></div>
         <div class="food-metrics"><article><span>當日熱量</span><div><strong id="foodCalories">0</strong><small>kcal</small></div></article><article><span>蛋白質</span><div><strong id="foodProtein">0</strong><small>g</small></div></article><article><span>紀錄餐數</span><div><strong id="foodCount">0</strong><small>筆</small></div></article></div>
 
-        <article class="card ai-food-card" id="aiFoodCard" aria-label="AI 飲食拍照小幫手">
-          <div class="row-split"><div><div class="eyebrow">PHOTO TO FOOD DIARY</div><h2>✧ AI 拍照估算營養</h2></div><span class="ai-tag">v1.3 新增</span></div>
-          <p class="hint">不用另外申請付費 API。將餐點照片交給 ChatGPT 分析，再把 JSON 貼回來，就能一鍵填入飲食表單；<strong>一定會先讓你檢查再儲存</strong>。</p>
-          <div class="ai-steps"><span>① 選餐點照片</span><span>② 交給 ChatGPT 分析</span><span>③ 貼上結果</span><span>④ 確認儲存</span></div>
-          <label class="field-label" for="aiPhotoInput">① 拍照或選取餐點照片（選填）</label>
-          <input class="ai-file-input" type="file" id="aiPhotoInput" accept="image/*" aria-describedby="aiPhotoHelp">
-          <div id="aiPhotoArea" class="ai-photo-area" hidden><img id="aiPhotoPreview" alt="你選取的餐點照片預覽"><p id="aiPhotoFileName" class="tiny"></p><button type="button" class="secondary-btn" id="aiSharePhoto">使用 iPhone 分享選單分享照片</button><button type="button" class="text-button" id="aiClearPhoto">移除預覽</button></div>
-          <p id="aiPhotoHelp" class="hint">照片只在此頁預覽，不會存進慢慢日常或上傳到 GitHub。分享選單不一定有 ChatGPT；若沒有，請在 ChatGPT 自己點「＋」上傳同一張照片。</p>
-          <label class="field-label" for="aiPrompt">② 複製給 ChatGPT 的分析指令</label>
-          <textarea id="aiPrompt" class="ai-prompt-box" readonly rows="3" spellcheck="false" aria-label="可複製的營養分析指令"></textarea>
-          <div class="button-pair"><button type="button" class="primary-btn" id="aiCopyPrompt">複製分析指令</button><a class="secondary-btn ai-link" id="aiOpenChatGPT" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">開啟 ChatGPT ↗</a></div>
-          <p class="hint">先複製指令、在 ChatGPT 上傳餐點照片並貼上指令。收到分析後，複製它回傳的 JSON。這是半自動流程，<strong>不會將照片或資料自動傳給 ChatGPT</strong>。</p>
-          <label class="field-label" for="aiResultText">③ 貼上 ChatGPT 回傳的 JSON</label>
-          <textarea id="aiResultText" class="sync-textarea" rows="5" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder='例如：{"name":"雞肉便當","portion":"1 份","calories":650,"proteinG":35}' aria-describedby="aiResultPreview"></textarea>
-          <div class="button-pair ai-clipboard-buttons"><button type="button" class="secondary-btn" id="aiQuickPaste">嘗試快速貼上</button><button type="button" class="secondary-btn" id="aiFocusPaste">選取欄位手動貼上</button></div>
-          <div class="ai-preview" id="aiResultPreview" role="status" aria-live="polite">尚未貼上分析結果。貼上後會顯示估算值供你核對。</div>
-          <div class="ai-review-line"><span>填入日期：<strong id="aiDateTarget">—</strong></span><span>餐別將在新增視窗選擇</span></div>
-          <div class="button-pair"><button type="button" class="primary-btn" id="aiFillMeal" disabled>④ 填入飲食表單 →</button><button type="button" class="secondary-btn" id="aiClearText">清空分析結果</button></div>
-          <p class="hint ai-safety-note">⚠️ 照片無法精準判斷油量、醬料、食材重量；結果只是估計，不能視為食品營養標示。若有包裝標籤，以標籤為優先。你的資料只有按下原本的「儲存紀錄」才會寫入本機。</p>
-        </article>
+        <details class="card ai-food-card" id="aiFoodCard" aria-label="AI 飲食拍照小幫手">
+          <summary class="ai-card-summary"><span>✧ AI 拍照估算營養</span><span class="ai-card-toggle">展開 <span aria-hidden="true">⌄</span></span></summary>
+          <div class="ai-card-content">
+            <label class="field-label" for="aiPhotoInput">餐點照片（選填）</label>
+            <input class="ai-file-input" type="file" id="aiPhotoInput" accept="image/*">
+            <div id="aiPhotoArea" class="ai-photo-area" hidden><img id="aiPhotoPreview" alt="餐點照片預覽"><p id="aiPhotoFileName" class="tiny"></p><button type="button" class="secondary-btn" id="aiSharePhoto">分享照片</button><button type="button" class="text-button" id="aiClearPhoto">移除</button></div>
+            <label class="field-label" for="aiMealContext">店家、品項或份量補充（選填）</label>
+            <textarea id="aiMealContext" class="ai-context-box" rows="2" maxlength="1000" placeholder="例如：摩斯漢堡的○○堡，吃完整份，醬料只加一半。"></textarea>
+            <div class="button-pair ai-main-actions"><button type="button" class="primary-btn" id="aiCopyPrompt">複製分析指令</button><a class="secondary-btn ai-link" id="aiOpenChatGPT" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">開啟 ChatGPT ↗</a></div>
+            <details class="ai-prompt-details"><summary>查看完整分析指令</summary><textarea id="aiPrompt" class="ai-prompt-box" readonly rows="5" spellcheck="false" aria-label="營養分析指令內容"></textarea></details>
+            <label class="field-label" for="aiResultText">貼上 GPT 分析結果</label>
+            <textarea id="aiResultText" class="sync-textarea ai-result-textarea" rows="3" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder='貼上 JSON，例如：{"name":"雞肉便當","calories":650,"proteinG":35}' aria-describedby="aiResultPreview"></textarea>
+            <div class="button-pair ai-clipboard-buttons"><button type="button" class="secondary-btn" id="aiQuickPaste">嘗試快速貼上</button><button type="button" class="secondary-btn" id="aiFocusPaste">手動貼上</button></div>
+            <div class="ai-preview" id="aiResultPreview" role="status" aria-live="polite" hidden></div>
+            <div class="button-pair"><button type="button" class="primary-btn" id="aiFillMeal" disabled>填入飲食表單 →</button><button type="button" class="secondary-btn" id="aiClearText">清空結果</button></div>
+          </div>
+        </details>
         <div class="section-title"><h2>常用食物</h2><button class="text-button" data-add="favorite">新增食物 ＋</button></div>
         <p class="hint">點選「＋加入」直接記入目前選取的日期。</p><div class="favorite-list" id="favoriteList"></div>
         <div class="section-title"><h2>當日飲食明細</h2><span>早餐・午餐・晚餐・點心</span></div><div id="mealList"></div>
@@ -102,7 +99,7 @@
         <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、飲食、常用食物、體重、預算與目標，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
         <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">慢慢日常 · v1.3　✿　沒有廣告，也沒有追蹤程式</div>
+        <div class="footer-note">慢慢日常 · v1.3.1　✿　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">

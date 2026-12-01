@@ -340,16 +340,34 @@ function readFitdaysPaste(src){
  if(arr.length>20000)throw Error('一次最多 20,000 筆');
  return arr.map(fitdaysFromJSON);
 }
-// AI Photo-to-Meal bridge v1.3 — no API token, no direct photo upload, no DB writes before explicit save.
-const AI_PROMPT=`請分析我附上的餐點照片，估計「這整份餐點實際食用份量」的總熱量與蛋白質。若有包裝營養標示，優先使用標示數據。看不清份量或食材時請保守估算，在 notes 說明不確定來源；不要裝作能精確知道用油、醬汁或重量。多種食物請整合成一筆總計。只回傳一個 JSON 物件，不要 Markdown，不要前後解說，也不要使用程式碼區塊，格式如下：
+// AI Photo-to-Meal bridge v1.3.1 — local prompt with optional meal context; no API or auto-save.
+const AI_PROMPT=`請根據我提供的餐點補充資訊，以及我有附上時的照片，估算「我實際吃下的份量」的熱量與蛋白質。請用繁體中文回答。
+
+判斷時：
+1. 優先採用照片中清楚可辨識的營養標示，以及我明確提供的實際食用份量、店家與餐點品項。
+2. 如果我提供店家／品牌、完整品項名稱，先以此辨別餐點種類、配料與份量；若你能取得並核實該品項的官方營養資訊，可依該資訊換算實際食用份量，但不可虛構官方數據或假稱已查證。
+3. 如果沒有可靠營養資料，就結合照片和描述估算，並在 notes 寫明主要假設與不確定因素（如用油、醬料、尺寸、實際重量）。若照片與描述有矛盾，優先向我確認，不要假裝知道。
+4. 按我實際吃下的份量計算，沒有吃的配菜、少加的醬料應扣除。多個食物請合併成一筆整份總計；不應自行套用減重目標。
+
+只回傳單一 JSON 物件，不要 Markdown、程式碼區塊或前後解說，格式與鍵名固定如下：
 {
   "name": "主要餐點名稱（繁體中文）",
-  "portion": "份量描述，例如 1 份／1 杯 360 ml",
+  "portion": "實際吃下的份量，例如 1 份／半份／中杯 360 ml",
   "calories": 650,
   "proteinG": 35,
-  "notes": "簡述估算依據與可能誤差，最多 90 字"
+  "notes": "估算依據及不確定處，最多 90 字"
 }
-calories 必須是整份餐點的 kcal 數字，proteinG 必須是整份餐點的蛋白質克數數字，不能寫單位或區間，也不要自行代入減重目標。若照片完全無法判斷，請先詢問我食物名稱與份量，不要猜造 JSON。`;
+calories 必須是整份餐點的 kcal 單一數字，proteinG 必須是整份餐點的蛋白質克數單一數字；不能寫單位或區間。資訊不足到無法合理估算時，請先簡短詢問必要細節，不要捏造數字。`;
+function buildAIPrompt(context){
+ const details=String(context??'').trim().slice(0,1000);
+ return `${AI_PROMPT}
+
+【我提供的餐點補充資訊】
+${details||'未提供，請以照片判斷並註明不確定處。'}`;
+}
+function syncAIPrompt(){
+ const area=$('aiPrompt');if(area)area.value=buildAIPrompt($('aiMealContext')?.value||'');
+}
 let aiPhotoObjectUrl=null;
 let aiPhotoFile=null;
 function aiNumeric(v,kind,max){
@@ -391,19 +409,21 @@ function updateAITarget(){if($('aiDateTarget'))$('aiDateTarget').textContent=sta
 function setAIPreview(){
  const el=$('aiResultPreview'),button=$('aiFillMeal'),source=$('aiResultText').value;
  button.disabled=true;el.className='ai-preview';
- if(!source.trim()){el.textContent='尚未貼上分析結果。貼上後會顯示估算值供你核對。';return;}
+ el.hidden=!source.trim();
+ if(!source.trim()){el.textContent='';return;}
  try{
   const meal=parseAIMeal(source);
   // Use textContent to avoid rendering untrusted model output as HTML.
   el.className='ai-preview ai-preview-ready';
-  el.textContent=`預覽：${meal.name}\n份量：${meal.portion||'尚未提供'}\n熱量：約 ${numFmt(meal.calories)} kcal｜蛋白質：約 ${numFmt(meal.proteinG)} g${meal.notes?'\n備註（僅供核對）：'+meal.notes:''}\n尚未儲存；下一步可在表單調整日期、餐別與數值。`;
+  el.textContent=`預覽：${meal.name}\n份量：${meal.portion||'尚未提供'}\n熱量：約 ${numFmt(meal.calories)} kcal｜蛋白質：約 ${numFmt(meal.proteinG)} g${meal.notes?'\n備註：'+meal.notes:''}`;
   button.disabled=false;
  }catch(err){el.className='ai-preview ai-preview-invalid';el.textContent='無法填入：'+err.message;}
 }
 async function copyAIPrompt(){
+ syncAIPrompt();
  const text=$('aiPrompt').value;
  try{if(!navigator.clipboard?.writeText)throw Error('clipboard unavailable');await navigator.clipboard.writeText(text);toast('已複製分析指令，請到 ChatGPT 上傳餐點照片並貼上');}
- catch(_){const el=$('aiPrompt');el.focus();el.select();toast('請長按已選取的分析指令，點「拷貝」');}
+ catch(_){const details=document.querySelector('.ai-prompt-details');if(details)details.open=true;const el=$('aiPrompt');el.focus();el.select();el.scrollIntoView({block:'center',behavior:'smooth'});toast('無法自動複製，請在展開的指令欄位長按選取並點「拷貝」');}
 }
 function focusAIPaste(){const el=$('aiResultText');el.focus();el.select();el.scrollIntoView({block:'center',behavior:'smooth'});toast('請點一下／長按文字框，選擇「貼上」');}
 async function pasteAIClipboard(){
@@ -519,7 +539,8 @@ function setupEvents(){
  $('importJsonBtn').addEventListener('click',()=>$('importJson').click());$('importCsvBtn').addEventListener('click',()=>$('importCsv').click());
  $('importJson').addEventListener('change',async(e)=>{try{await importJsonFile(e.target.files[0]);}catch(err){alert('JSON 還原失敗：'+err.message);}finally{e.target.value='';}});
  $('importCsv').addEventListener('change',async(e)=>{try{await importCsvFile(e.target.files[0]);}catch(err){alert('CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
- $('aiPrompt').value=AI_PROMPT;
+ syncAIPrompt();
+ $('aiMealContext').addEventListener('input',syncAIPrompt);
  updateAITarget();
  $('aiCopyPrompt').addEventListener('click',copyAIPrompt);
  $('aiPhotoInput').addEventListener('change',updateAIPhoto);

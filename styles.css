@@ -44,3 +44,30 @@
 .ai-review-line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:11px;color:#757163}
 .ai-safety-note{border-top:1px dashed #e1d7c9;padding-top:10px;margin-top:14px}
 .ai-editor-note{grid-column:1 / -1;padding:10px 12px;border-radius:10px;background:#e9eee3;color:#50654f;font-size:12px;line-height:1.6;margin-bottom:5px}
+
+/* v1.3.1 compact AI card: closed by default; no instruction paragraphs. */
+.ai-food-card{padding:0;overflow:hidden}
+.ai-card-summary{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:54px;padding:14px 17px;list-style:none;cursor:pointer;font-size:15px;font-weight:740;color:var(--ink)}
+.ai-card-summary::-webkit-details-marker{display:none}
+.ai-card-summary::marker{content:''}
+.ai-card-summary:focus-visible{outline:2px solid #77927d;outline-offset:-3px}
+.ai-card-toggle{font-size:11px;white-space:nowrap;font-weight:600;color:var(--accent-dark)}
+.ai-food-card[open] .ai-card-toggle span{display:inline-block;transform:rotate(180deg)}
+.ai-food-card[open] .ai-card-toggle{font-size:0}
+.ai-food-card[open] .ai-card-toggle::before{content:'收合';font-size:11px}
+.ai-card-content{border-top:1px solid var(--line);padding:0 17px 17px}
+.ai-card-content .field-label{margin-top:12px}
+.ai-context-box{width:100%;min-height:62px;padding:10px 12px;border-radius:11px;background:#fffcf6;border:1px solid #d8d1c5;font-size:14px;resize:vertical;color:var(--ink);line-height:1.5}
+.ai-context-box::placeholder{color:#a6a096}
+.ai-card-content .ai-file-input{min-height:40px;padding:7px 8px}
+.ai-card-content .button-pair{gap:8px}
+.ai-card-content .button-pair button,.ai-card-content .button-pair .ai-link{font-size:12px;padding:10px 9px}
+.ai-main-actions{margin-top:11px}
+.ai-prompt-details{margin:8px 0 0;color:var(--accent-dark);font-size:11px}
+.ai-prompt-details>summary{cursor:pointer;width:max-content;max-width:100%;padding:5px 0}
+.ai-prompt-details textarea{display:block;margin-top:7px;min-height:95px;max-height:200px}
+.ai-card-content .ai-result-textarea{min-height:77px}
+.ai-card-content .ai-preview{margin:10px 0}
+.ai-card-content .ai-preview[hidden]{display:none}
+.ai-card-content .ai-clipboard-buttons{margin-top:7px}
+.ai-card-content .ai-clipboard-buttons+.ai-preview+.button-pair{margin-top:9px}
