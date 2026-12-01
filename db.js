@@ -1,8 +1,8 @@
 /* IndexedDB only: no cloud sync or network calls. */
 (function(){
 'use strict';
-const DB_NAME='slowday-personal-v1', VERSION=1;
-const STORES=['transactions','meals','favorites','weights','budgets','settings'];
+const DB_NAME='slowday-personal-v1', VERSION=2;
+const STORES=['transactions','meals','favorites','weights','budgets','settings','recurring','recurringHistory'];
 let connection;
 function open(){
  if(connection)return Promise.resolve(connection);
@@ -20,5 +20,24 @@ async function put(name,record){const db=await open();return new Promise((resolv
 async function del(name,id){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction(name,'readwrite');t.objectStore(name).delete(id);t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);});}
 async function replaceAll(data){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction(STORES,'readwrite');for(const s of STORES){const store=t.objectStore(s);store.clear();for(const item of(data[s]||[]))store.put(item);}t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error||new Error('還原失敗'));t.onabort=()=>reject(t.error||new Error('還原中止'));});}
 async function bulkPut(name,items){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction(name,'readwrite');for(const item of items)t.objectStore(name).put(item);t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error||new Error('匯入失敗'));t.onabort=()=>reject(t.error||new Error('匯入中止'));});}
-window.SlowDB={STORES,open,all,put,del,replaceAll,bulkPut};
+// Atomic posting / skipping of one monthly occurrence. The ledger and status update together.
+async function settleRecurring(rule,month,transaction=null){
+ const db=await open();const key=rule.id+'|'+month;
+ return new Promise((resolve,reject)=>{
+  const t=db.transaction(['transactions','recurringHistory'],'readwrite');
+  const hist=t.objectStore('recurringHistory'),ledger=t.objectStore('transactions');
+  let already=false;
+  const check=hist.get(key);
+  check.onsuccess=()=>{
+   if(check.result){already=true;t.abort();return;}
+   if(transaction)ledger.put(transaction);
+   hist.put({id:key,recurringId:rule.id,month,status:transaction?'posted':'skipped',txId:transaction?.id||null,createdAt:new Date().toISOString()});
+  };
+  check.onerror=()=>t.abort();
+  t.oncomplete=()=>resolve();
+  t.onabort=()=>reject(already?new Error('這個月份已經入帳或略過，請重新整理'):t.error||new Error('固定收支儲存失敗'));
+  t.onerror=()=>reject(t.error||new Error('固定收支儲存失敗'));
+ });
+}
+window.SlowDB={STORES,open,all,put,del,replaceAll,bulkPut,settleRecurring};
 })();

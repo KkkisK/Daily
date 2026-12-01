@@ -2,12 +2,12 @@
 (function(){
 'use strict';
 const $=(id)=>document.getElementById(id);
-const CATEGORIES={expense:['餐飲','飲料','購物','交通','日常','娛樂','醫療','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
+const CATEGORIES={expense:['餐飲','飲料','購物','交通','日常','娛樂','醫療','住房','水電瓦斯','訂閱會員','保險','貸款','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
 const SLOTS=['早餐','午餐','晚餐','點心','其他'];
-const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算'};
-const CSV_COLS={transactions:['id','date','type','category','title','amountTWD','method','note','createdAt'],meals:['id','date','slot','name','portion','calories','proteinG','createdAt'],weights:['id','date','kg','bodyFatPct','bmi','leanBodyMassKg','muscleKg','waterPct','createdAt'],favorites:['id','name','portion','calories','proteinG','createdAt'],budgets:['id','month','category','amountTWD']};
+const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算',recurring:'固定收支規則',recurringHistory:'固定月份狀態'};
+const CSV_COLS={transactions:['id','date','type','category','title','amountTWD','method','note','createdAt','recurringId','recurringMonth'],meals:['id','date','slot','name','portion','calories','proteinG','createdAt'],weights:['id','date','kg','bodyFatPct','bmi','leanBodyMassKg','muscleKg','waterPct','createdAt'],favorites:['id','name','portion','calories','proteinG','createdAt'],budgets:['id','month','category','amountTWD'],recurring:['id','title','type','category','amountTWD','day','startMonth','endMonth','method','note','mode','enabled','createdAt'],recurringHistory:['id','recurringId','month','status','txId','createdAt']};
 const STORE_NAMES=window.SlowDB.STORES;
-const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],page:'home',month:'',day:'',editor:null};
+const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],recurring:[],recurringHistory:[],page:'home',month:'',day:'',editor:null};
 let activeBodyMetric='weight',activeBodyPeriod=30;
 const esc=(v)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const pad=(n)=>String(n).padStart(2,'0');
@@ -47,14 +47,107 @@ function renderHome(){
  const today=localDay();const t=new Date();$('todayLabel').textContent=`${t.getFullYear()} 年 ${t.getMonth()+1} 月 ${t.getDate()} 日　${['週日','週一','週二','週三','週四','週五','週六'][t.getDay()]}`;
  const tx=monthsTx(localMonth());const expense=sumCents(tx.filter(x=>x.type==='expense'));const income=sumCents(tx.filter(x=>x.type==='income'));
  $('homeExpense').textContent=fmtMoney(expense);$('homeBalance').textContent=`本月收入 ${fmtMoney(income)}`;
+ const waiting=state.recurring.filter(r=>r.enabled&&recurringApplies(r,localMonth())&&r.mode==='confirm'&&scheduledDate(r,localMonth())<=today&&['pending','missing'].includes(occurrenceState(r,localMonth()).status)).length;
+ $('homeRecurringAlert').hidden=!waiting;$('homeRecurringAlert').textContent=waiting?`✧ 有 ${waiting} 筆固定收支待確認 →`:'';
  const meals=dayMeals(today);$('homeCalories').textContent=numFmt(meals.reduce((s,m)=>s+m.calories,0));$('homeProtein').textContent=`蛋白質 ${numFmt(meals.reduce((s,m)=>s+m.proteinG,0))} g`;
  const w=getWeightSummary();$('homeWeightSummary').innerHTML=w?`<div><div class="big">${numFmt(w.latest.kg)} <small>kg</small></div><p>最近紀錄：${esc(w.latest.date)}</p></div><div><p>近 7 天平均</p><h2>${w.avg===null?'—':numFmt(w.avg)+' kg'}</h2><p>已紀錄 ${w.days} 天</p></div>`:`<p>今天開始留下第一筆體重紀錄吧 ♡</p><button type="button" class="text-button" data-add="weight">新增體重 ＋</button>`;
  $('homeMealList').innerHTML=meals.length?meals.sort((a,b)=>SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot)).slice(0,4).map(m=>itemHTML(m,'meal')).join(''):empty('今天還沒有飲食紀錄，從一餐開始就好。');
 }
 function itemHTML(r,type){
- if(type==='tx'){return `<div class="item-card"><div class="item-icon ${r.type}">${r.type==='expense'?'−':'＋'}</div><div class="item-body"><div class="item-title">${esc(r.title)}</div><div class="item-sub">${esc(r.date)} · ${esc(r.category)}${r.method?' · '+esc(r.method):''}</div></div><div class="item-value ${r.type==='expense'?'negative':''}">${r.type==='expense'?'−':'＋'}${fmtMoney(r.amountCents)}</div><button class="edit-btn" data-edit="tx:${esc(r.id)}" aria-label="編輯記帳">⋯</button></div>`;}
+ if(type==='tx'){return `<div class="item-card"><div class="item-icon ${r.type}">${r.type==='expense'?'−':'＋'}</div><div class="item-body"><div class="item-title">${esc(r.title)}</div><div class="item-sub">${esc(r.date)} · ${esc(r.category)}${r.method?' · '+esc(r.method):''}${r.recurringId?' · ✧ 固定':''}</div></div><div class="item-value ${r.type==='expense'?'negative':''}">${r.type==='expense'?'−':'＋'}${fmtMoney(r.amountCents)}</div><button class="edit-btn" data-edit="tx:${esc(r.id)}" aria-label="編輯記帳">⋯</button></div>`;}
  if(type==='meal'){return `<div class="item-card"><div class="item-icon">♨</div><div class="item-body"><div class="item-title">${esc(r.name)}</div><div class="item-sub">${esc(r.portion||'未填份量')} · ${esc(r.slot)} · 蛋白質 ${numFmt(r.proteinG)}g</div></div><div class="item-value">${numFmt(r.calories)} <span class="tiny">kcal</span></div><button class="edit-btn" data-edit="meal:${esc(r.id)}" aria-label="編輯飲食">⋯</button></div>`;}
  return `<div class="item-card"><div class="item-icon">♡</div><div class="item-body"><div class="item-title">${numFmt(r.kg)} kg</div><div class="item-sub">${esc(r.date)}${r.bodyFatPct!=null?' · 體脂 '+numFmt(r.bodyFatPct)+'%':''}${r.leanBodyMassKg!=null?' · 淨體重 '+numFmt(r.leanBodyMassKg)+'kg':''}${r.muscleKg!=null?' · 肌肉 '+numFmt(r.muscleKg)+'kg':''}</div></div><button class="edit-btn" data-edit="weight:${esc(r.id)}" aria-label="編輯體重">⋯</button></div>`;
+}
+// v1.5 recurring rules: accurate local calendar dates, idempotent per-month postings.
+function monthShift(month, delta){
+ if(!validMonth(month))throw Error('月份無效');
+ const [y,m]=month.split('-').map(Number);const k=y*12+m-1+delta;
+ return `${Math.floor(k/12)}-${pad((k%12+12)%12+1)}`;
+}
+function scheduledDate(rule,month){
+ if(!validMonth(month)||!Number.isInteger(Number(rule.day)))throw Error('固定收支日期無效');
+ const [y,m]=month.split('-').map(Number);const limit=new Date(y,m,0).getDate();
+ return `${month}-${pad(Math.min(limit,Number(rule.day)))}`;
+}
+function recurringApplies(rule,month){return validMonth(month)&&month>=rule.startMonth&&(!rule.endMonth||month<=rule.endMonth);}
+function occurrenceKey(rule,month){return `${rule.id}|${month}`;}
+function occurrenceState(rule,month){
+ const hist=state.recurringHistory.find(x=>x.id===occurrenceKey(rule,month));
+ const tx=state.transactions.find(x=>x.id===`rec:${rule.id}:${month}`);
+ if(tx)return {status:'posted',tx};
+ if(hist?.status==='skipped')return {status:'skipped'};
+ if(hist?.status==='posted')return {status:'missing'};
+ return {status:'pending'};
+}
+function recurringTransaction(rule,month){
+ return {id:`rec:${rule.id}:${month}`,recurringId:rule.id,recurringMonth:month,date:scheduledDate(rule,month),
+  type:rule.type,category:rule.category,title:rule.title,amountCents:rule.amountCents,method:rule.method,
+  note:[rule.note,'每月固定收支'].filter(Boolean).join(' · '),createdAt:recentTime()};
+}
+async function recurringMark(ruleId, month, operation){
+ const rule=state.recurring.find(r=>r.id===ruleId);
+ if(!rule||!recurringApplies(rule,month))throw Error('找不到這個月份的固定收支');
+ const item=occurrenceState(rule,month);
+ if(operation==='undo'){
+  if(item.status!=='skipped')throw Error('只有已略過的月份可以取消略過');
+  await SlowDB.del('recurringHistory',occurrenceKey(rule,month));
+ }else if(operation==='post'){
+  if(item.status==='posted'||item.status==='skipped')throw Error('當月已入帳或略過，不會重複建立');
+  if(item.status==='missing')await SlowDB.del('recurringHistory',occurrenceKey(rule,month));
+  await SlowDB.settleRecurring(rule,month,recurringTransaction(rule,month));
+ }else if(operation==='skip'){
+  if(item.status!=='pending'&&item.status!=='missing')throw Error('只有尚未入帳的月份可以略過');
+  if(item.status==='missing')await SlowDB.del('recurringHistory',occurrenceKey(rule,month));
+  await SlowDB.settleRecurring(rule,month);
+ }else throw Error('不支援的操作');
+ await refresh();
+ toast(operation==='post'?'已記入當月收支 ✓':operation==='skip'?'已略過這個月份':'已恢復本月待處理');
+}
+async function runAutoRecurring(){
+ // iPhone PWA doesn't run a guaranteed background timer; only post on open/resume.
+ // Catch up at most 12 months since the rule's chosen start, never invent future postings.
+ const today=localDay(),current=today.slice(0,7);
+ const [rules,histories,txs]=await Promise.all(['recurring','recurringHistory','transactions'].map(s=>SlowDB.all(s)));
+ const taken=new Set(histories.map(x=>x.id));for(const t of txs)if(t.recurringId&&t.recurringMonth)taken.add(`${t.recurringId}|${t.recurringMonth}`);
+ for(const rule of rules){
+  if(!rule.enabled||rule.mode!=='auto')continue;
+  let month=rule.startMonth>monthShift(current,-11)?rule.startMonth:monthShift(current,-11);
+  while(month<=current&&(!rule.endMonth||month<=rule.endMonth)){
+   const key=occurrenceKey(rule,month);
+   if(scheduledDate(rule,month)<=today&&!taken.has(key)){
+    try{await SlowDB.settleRecurring(rule,month,recurringTransaction(rule,month));taken.add(key);}catch(err){console.warn('固定收支自動入帳未完成',err);}
+   }
+   month=monthShift(month,1);
+  }
+ }
+}
+function renderRecurring(){
+ const month=state.month,container=$('recurringArea');
+ if(!state.recurring.length){container.innerHTML=empty('尚未建立固定收支，試試每月薪資、房租、訂閱或保險。');return;}
+ const rules=[...state.recurring].sort((a,b)=>Number(b.enabled)-Number(a.enabled)||a.day-b.day||a.title.localeCompare(b.title,'zh-TW'));
+ const due=rules.filter(r=>r.enabled&&recurringApplies(r,month));
+ const plannedIncome=sumCents(due.filter(r=>r.type==='income').map(r=>({amountCents:r.amountCents})));
+ const plannedExpense=sumCents(due.filter(r=>r.type==='expense').map(r=>({amountCents:r.amountCents})));
+ const outstanding=due.filter(r=>occurrenceState(r,month).status==='pending'||occurrenceState(r,month).status==='missing');
+ let html=`<div class="recap-line"><span>本月預定收入 <strong>${fmtMoney(plannedIncome)}</strong></span><span>預定扣款 <strong>${fmtMoney(plannedExpense)}</strong></span></div><p class="hint">預定金額不計入上方實際收支；只有「已入帳」才納入月結餘與預算。尚未到期也可提前確認。</p>`;
+ for(const r of rules){
+  const applicable=recurringApplies(r,month),occ=applicable?occurrenceState(r,month):{status:'out'};
+  const date=applicable?scheduledDate(r,month):null;
+  let status='',action='';
+  if(!applicable)status='不在此月份';
+  else if(occ.status==='posted')status='已入帳';
+  else if(occ.status==='skipped')status='本月已略過';
+  else if(occ.status==='missing')status='當月記帳已刪除';
+  else if(!r.enabled)status='已暫停';
+  else status=date>localDay()?'尚未到期':'待確認';
+  if(applicable&&(occ.status==='pending'||occ.status==='missing')&&r.enabled){
+   action=`<button type="button" data-rec-op="post" data-rec-id="${esc(r.id)}" data-rec-month="${esc(month)}" class="rec-action">${date>localDay()?'提前入帳':'確認入帳'}</button><button type="button" data-rec-op="skip" data-rec-id="${esc(r.id)}" data-rec-month="${esc(month)}" class="text-button">本月略過</button>`;
+  }else if(occ.status==='skipped')action=`<button type="button" data-rec-op="undo" data-rec-id="${esc(r.id)}" data-rec-month="${esc(month)}" class="text-button">取消略過</button>`;
+  const badge=r.mode==='auto'?'到期自動入帳':'手動確認';
+  html+=`<div class="recurring-item"><div class="recurring-main"><div><strong>${esc(r.title)}</strong><div class="rec-meta">每月 ${r.day} 日${applicable?` · 本月 ${dd(date)}`:''} · ${esc(r.category)} · ${badge}${!r.enabled?' · 暫停中':''}</div></div><strong class="rec-amount ${r.type==='expense'?'negative':''}">${r.type==='expense'?'−':'＋'}${fmtMoney(r.amountCents)}</strong></div><div class="rec-footer"><span class="rec-status ${occ.status==='posted'?'settled':''}">${status}</span><div class="rec-actions">${action}<button type="button" class="text-button" data-edit="recurring:${esc(r.id)}">修改規則</button></div></div></div>`;
+ }
+ html+=`<p class="tiny">當月尚待處理 ${outstanding.length} 項。修改規則不會回頭更改已入帳的歷史紀錄；停止規則會保留既有記帳。</p>`;
+ container.innerHTML=html;
 }
 function renderMoney(){
  if($('moneyMonth').value!==state.month)$('moneyMonth').value=state.month;
@@ -70,6 +163,7 @@ function renderMoney(){
  $('categoryArea').innerHTML=sums.length?sums.map(x=>`<div class="category-row"><span class="category-name">${esc(x.category)}</span><div class="category-meter"><div style="width:${Math.round(100*x.total/expense)}%"></div></div><span class="category-amount">${fmtMoney(x.total)}</span></div>`).join(''):empty('本月還沒有支出，可以從第一筆開始。');
  $('txCount').textContent=`共 ${tx.length} 筆`;
  $('txList').innerHTML=tx.length?[...tx].sort(byDateDesc).map(r=>itemHTML(r,'tx')).join(''):empty('這個月還沒有收支紀錄。');
+ renderRecurring();
 }
 function renderFood(){
  if($('foodDay').value!==state.day)$('foodDay').value=state.day;
@@ -130,12 +224,12 @@ function renderSettings(){
 }
 function navTo(id){if(!['home','money','food','weight','settings'].includes(id))return;state.page=id;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===`page-${id}`));document.querySelectorAll('.tab').forEach(t=>{const active=t.dataset.nav===id;t.classList.toggle('active',active);if(active)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});window.scrollTo({top:0,behavior:'instant'});}
 function openEditor(type,id=null,extra={}){
- const store=({tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets',target:'settings'})[type];if(!store)return;
+ const store=({tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets',target:'settings',recurring:'recurring'})[type];if(!store)return;
  const storedRecord=id?state[store].find(x=>x.id===id):null;
  if(id&&!storedRecord){toast('找不到這筆紀錄');return;}
  const record=type==='meal'&&!id&&extra.aiDraft?{...extra.aiDraft,date:state.day,slot:'午餐'}:storedRecord;
  state.editor={type,id};const editing=!!id;
- const titles={tx:'收支',meal:'飲食',weight:'體重',favorite:'常用食物',budget:'每月預算',target:'體重目標'};
+ const titles={tx:'收支',meal:'飲食',weight:'體重',favorite:'常用食物',budget:'每月預算',target:'體重目標',recurring:'每月固定收支'};
  $('modalTitle').textContent=(editing?'編輯':'新增')+titles[type];
  $('deleteEntry').hidden=!editing||type==='target';$('saveEntry').textContent='儲存紀錄';
  let html='';
@@ -150,6 +244,9 @@ function openEditor(type,id=null,extra={}){
  }else if(type==='budget'){
   const current=record?.month||state.month;
   html=`<div class="form-grid">${field('預算月份','month','month',current,'required',true)}${selectField('預算分類','category',['全部',...CATEGORIES.expense],record?.category||'全部',true)}${field('預算金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"',true)}</div>`;
+ }else if(type==='recurring'){
+  const direction=record?.type||extra.defaultType||'expense';
+  html=`<div class="type-chooser"><label><input type="radio" name="type" value="expense" ${direction==='expense'?'checked':''}>固定扣款</label><label><input type="radio" name="type" value="income" ${direction==='income'?'checked':''}>固定收入</label></div><div class="form-grid">${field('項目名稱','title','text',record?.title||'','required maxlength="80" placeholder="例如：薪資、房租、影音訂閱"',true)}${field('每月金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"')}${selectField('分類','category',CATEGORIES[direction],record?.category||CATEGORIES[direction][0])}${field('每月幾號','day','number',record?.day??1,'required min="1" max="31" step="1" inputmode="numeric"')}${field('開始月份','startMonth','month',record?.startMonth||state.month,'required')}${field('結束月份（選填）','endMonth','month',record?.endMonth||'','')}${selectField('付款／入帳方式','method',['現金','信用卡','行動支付','轉帳','其他'],record?.method||'轉帳',true)}${selectField('到期處理方式','mode',['手動確認','到期自動入帳'],record?.mode==='auto'?'到期自動入帳':'手動確認',true)}${noteField('備註（選填）','note',record?.note||'')}</div><label class="check-row"><input type="checkbox" name="enabled" ${record?.enabled===false?'':'checked'}> 啟用這項固定收支</label><p class="hint">29～31 日遇到短月份會自動改為月底；自動入帳只在開啟 App 時執行，不代表銀行實際扣款或薪資入帳。已產生的歷史紀錄不會隨規則修改而變動。</p>`;
  }else if(type==='target'){
   $('modalTitle').textContent='設定體重目標';$('saveEntry').textContent='儲存目標';const kg=currentSettings().targetKg;
   html=`<div class="form-grid">${field('目標體重（kg）','kg','number',kg??'','required min="1" max="500" step="0.01" inputmode="decimal"',true)}</div><p class="hint">這只是自己設定的目標，App 不會自動計算減重速度或限制熱量。</p>`;
@@ -176,7 +273,7 @@ async function saveEditor(e){
   let store,record;
   if(type==='tx'){
    store='transactions';const direction=getF(form,'type');if(!CATEGORIES[direction])throw Error('收入與支出類型無效');
-   record={id:oldId||idNew(),date:getF(form,'date'),type:direction,category:getF(form,'category'),title:truncate(getF(form,'title'),80),amountCents:moneyParse(getF(form,'amount')),method:getF(form,'method'),note:truncate(getF(form,'note')),createdAt:now};
+   record={id:oldId||idNew(),date:getF(form,'date'),type:direction,category:getF(form,'category'),title:truncate(getF(form,'title'),80),amountCents:moneyParse(getF(form,'amount')),method:getF(form,'method'),note:truncate(getF(form,'note')),createdAt:now,...(oldId?((state.transactions.find(x=>x.id===oldId)?.recurringId)?{recurringId:state.transactions.find(x=>x.id===oldId).recurringId,recurringMonth:state.transactions.find(x=>x.id===oldId).recurringMonth}:{}) : {})};
    if(!validDate(record.date)||!record.title||!CATEGORIES[direction].includes(record.category))throw Error('請確認日期、名稱及分類');
   }else if(type==='meal'||type==='favorite'){
    store=type==='meal'?'meals':'favorites';record={id:oldId||idNew(),name:truncate(getF(form,'name'),80),portion:truncate(getF(form,'portion'),80),calories:asNum(getF(form,'calories'),0,20000),proteinG:asNum(getF(form,'proteinG'),0,2000),createdAt:now};
@@ -191,19 +288,27 @@ async function saveEditor(e){
    if(!validMonth(month)||!['全部',...CATEGORIES.expense].includes(category))throw Error('預算月份或分類錯誤');
    record={id:`${month}|${category}`,month,category,amountCents:moneyParse(getF(form,'amount'))};
    if(oldId&&oldId!==record.id&&state.budgets.some(b=>b.id===record.id))throw Error('新的月份與分類已有預算，請編輯現有預算');
+  }else if(type==='recurring'){
+   store='recurring';const direction=getF(form,'type'),month=getF(form,'startMonth'),end=getF(form,'endMonth'),day=Number(getF(form,'day'));
+   if(!CATEGORIES[direction])throw Error('收支類型錯誤');
+   if(!validMonth(month)||(end&&(!validMonth(end)||end<month)))throw Error('請確認開始／結束月份');
+   if(!Number.isInteger(day)||day<1||day>31)throw Error('每月日期須為 1～31');
+   const mode=getF(form,'mode')==='到期自動入帳'?'auto':'confirm';
+   record={id:oldId||idNew(),type:direction,category:getF(form,'category'),title:truncate(getF(form,'title'),80),amountCents:moneyParse(getF(form,'amount')),day,startMonth:month,endMonth:end||'',method:getF(form,'method'),note:truncate(getF(form,'note')),mode,enabled:checked(form,'enabled'),createdAt:state.recurring.find(x=>x.id===oldId)?.createdAt||now};
+   if(!record.title||!CATEGORIES[direction].includes(record.category))throw Error('名稱或分類不正確');
   }else if(type==='target'){
    await saveSettings({targetKg:asNum(getF(form,'kg'),1,500)});closeEditor();toast('已更新目標體重');return;
   }else return;
   await SlowDB.put(store,record);
   if(type==='budget'&&oldId&&oldId!==record.id)await SlowDB.del('budgets',oldId);
   if(type==='meal'&&!oldId&&checked(form,'saveFavorite')){await SlowDB.put('favorites',{id:idNew(),name:record.name,portion:record.portion,calories:record.calories,proteinG:record.proteinG,createdAt:now});}
-  closeEditor();await refresh();toast('已儲存 ✓');
+  closeEditor();if(type==='recurring')await runAutoRecurring();await refresh();toast('已儲存 ✓');
  }catch(err){
   const existing=type==='weight'?state.weights.find(w=>w.date===getF(form,'date')&&w.id!==oldId):null;
   showEditorError(err.message||'儲存失敗，請再試一次',existing);
  }
 }
-async function deleteEditor(){const edit=state.editor;if(!edit?.id)return;const store={tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets'}[edit.type];if(!store)return;if(!confirm('確定要刪除這筆紀錄嗎？刪除後無法復原。'))return;try{await SlowDB.del(store,edit.id);closeEditor();await refresh();toast('已刪除紀錄');}catch(err){toast('刪除失敗：'+err.message);}}
+async function deleteEditor(){const edit=state.editor;if(!edit?.id)return;const store={tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets',recurring:'recurring'}[edit.type];if(!store)return;if(!confirm('確定要刪除這筆紀錄嗎？刪除後無法復原。'))return;try{await SlowDB.del(store,edit.id);closeEditor();await refresh();toast('已刪除紀錄');}catch(err){toast('刪除失敗：'+err.message);}}
 async function quickFavorite(id){const fav=state.favorites.find(x=>x.id===id);if(!fav)return;try{await SlowDB.put('meals',{id:idNew(),date:state.day,slot:'點心',name:fav.name,portion:fav.portion,calories:fav.calories,proteinG:fav.proteinG,createdAt:recentTime()});await refresh();toast(`已加入 ${fav.name}（${state.day}，點心）`);}catch(err){toast('新增失敗：'+err.message);}}
 function csvValue(v){let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
 async function downloadFile(name,body,type){
@@ -249,7 +354,8 @@ function validateRecord(store,r,fromCSV=false){
   const title=truncate(csvText(r.title),80);if(!title)throw Error('收支項目名稱不得為空白');
   const amountCents=fromCSV?moneyParse(r.amountTWD):Number(r.amountCents);
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('收支金額無效');
-  return {...tm,date:r.date,type,category,title,amountCents,method:truncate(csvText(r.method),40),note:truncate(csvText(r.note),300)};
+  const rec= r.recurringId?{recurringId:truncate(r.recurringId,128),recurringMonth:validMonth(r.recurringMonth)?r.recurringMonth:r.date.slice(0,7)}:{};
+  return {...tm,...rec,date:r.date,type,category,title,amountCents,method:truncate(csvText(r.method),40),note:truncate(csvText(r.note),300)};
  }
  if(store==='meals'||store==='favorites'){
   const name=truncate(csvText(r.name),80);if(!name)throw Error('食物名稱不得為空');
@@ -265,6 +371,24 @@ function validateRecord(store,r,fromCSV=false){
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('預算金額無效');
   return {id:`${r.month}|${r.category}`,month:r.month,category:r.category,amountCents};
  }
+ if(store==='recurring'){
+  const type=r.type,category=csvText(r.category),day=Number(r.day),startMonth=r.startMonth,endMonth=r.endMonth||'';
+  const amountCents=fromCSV?moneyParse(r.amountTWD):Number(r.amountCents);
+  if(!CATEGORIES[type]||!CATEGORIES[type].includes(category))throw Error('固定收支分類無效');
+  if(!validMonth(startMonth)||(endMonth&&(!validMonth(endMonth)||endMonth<startMonth)))throw Error('固定收支月份無效');
+  if(!Number.isInteger(day)||day<1||day>31)throw Error('固定收支日期須為 1～31');
+  if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('固定收支金額錯誤');
+  if(!['auto','confirm'].includes(r.mode))throw Error('固定收支模式錯誤');
+  const enabled=r.enabled===true||r.enabled==='true';
+  const title=truncate(csvText(r.title),80);if(!title)throw Error('固定收支名稱不得空白');
+  return {...tm,type,category,title,amountCents,day,startMonth,endMonth,method:truncate(csvText(r.method),40),note:truncate(csvText(r.note),300),mode:r.mode,enabled};
+ }
+ if(store==='recurringHistory'){
+  if(!validMonth(r.month)||!['posted','skipped'].includes(r.status))throw Error('固定收支狀態格式錯誤');
+  const recurringId=truncate(r.recurringId,128);
+  if(!recurringId||r.id!==`${recurringId}|${r.month}`)throw Error('固定收支狀態 ID 無效');
+  return {...tm,recurringId,month:r.month,status:r.status,txId:r.txId?truncate(r.txId,128):null};
+ }
  if(store==='settings'){
   if(id!=='main')throw Error('設定資料 ID 錯誤');const kg=r.targetKg===null||r.targetKg===''||r.targetKg===undefined?null:asNum(r.targetKg,1,500);
   const at=r.lastBackupAt===null||r.lastBackupAt===undefined?null:truncate(r.lastBackupAt,40);
@@ -276,7 +400,7 @@ function checkUniqueWeights(items){const days=new Set();for(const w of items){if
 async function importJsonFile(file){
  if(!file||file.size>10_000_000)throw Error('檔案過大或無法讀取（上限 10 MB）');
  const payload=JSON.parse(await file.text());if(payload.app!=='slowday'||payload.version!==1||!payload.data)throw Error('這不是慢慢日常 v1 的 JSON 備份');
- const clean={};for(const s of STORE_NAMES){if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
+ const clean={};for(const s of STORE_NAMES){if((payload.data[s]===undefined&&(s==='recurring'||s==='recurringHistory'))){clean[s]=[];continue;}if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
  checkUniqueWeights(clean.weights);
  const counts=STORE_NAMES.filter(s=>s!=='settings').map(s=>`${DATASETS[s]} ${clean[s].length} 筆`).join('、');
  if(!confirm(`將以備份檔完整取代這台裝置目前的所有紀錄，無法復原！\n\n檔案：${file.name}\n內容：${counts}\n\n確定還原嗎？建議先匯出目前資料。`))return;
@@ -285,7 +409,7 @@ async function importJsonFile(file){
 async function importCsvFile(file){
  if(!file||file.size>10_000_000)throw Error('CSV 檔案過大（上限 10 MB）');
  const type=$('csvType').value,parsed=parseCSV(await file.text());
- const expected=type==='weights'?['id','date','kg','createdAt']:CSV_COLS[type];if(!expected||expected.some(k=>!parsed.heads.includes(k)))throw Error(`CSV 欄位不符合「${DATASETS[type]}」，請先選擇正確類型`);
+ const expected=type==='weights'?['id','date','kg','createdAt']:type==='transactions'?['id','date','type','category','title','amountTWD','method','note','createdAt']:CSV_COLS[type];if(!expected||expected.some(k=>!parsed.heads.includes(k)))throw Error(`CSV 欄位不符合「${DATASETS[type]}」，請先選擇正確類型`);
  if(parsed.rows.length>50000)throw Error('單次匯入最多 50,000 筆');
  const cleaned=parsed.rows.map((r,i)=>{try{return validateRecord(type,r,true);}catch(err){throw Error(`第 ${i+2} 行：${err.message}`);}});
  if(new Set(cleaned.map(r=>r.id)).size!==cleaned.length)throw Error('CSV 有重複 ID');
@@ -556,6 +680,7 @@ function setupEvents(){
  document.addEventListener('click',(e)=>{
   const btn=e.target.closest('button');if(!btn)return;
   if(btn.dataset.nav){navTo(btn.dataset.nav);return;}
+  if(btn.dataset.recOp){const id=btn.dataset.recId,month=btn.dataset.recMonth,op=btn.dataset.recOp;recurringMark(id,month,op).catch(err=>toast(err.message));return;}
   if(btn.dataset.bodyMetric){activeBodyMetric=btn.dataset.bodyMetric;renderBodyComposition();return;}
   if(btn.dataset.bodyPeriod){activeBodyPeriod=Number(btn.dataset.bodyPeriod);renderBodyComposition();return;}
   if(btn.dataset.add){openEditor(btn.dataset.add,null,{defaultType:btn.dataset.defaultType});return;}
@@ -572,7 +697,7 @@ function setupEvents(){
  $('deleteEntry').addEventListener('click',deleteEditor);
  $('moneyMonth').addEventListener('change',e=>{if(validMonth(e.target.value)){state.month=e.target.value;renderMoney();}else toast('月份格式不正確');});
  $('foodDay').addEventListener('change',e=>{if(validDate(e.target.value)){state.day=e.target.value;renderFood();updateAITarget();}else toast('日期格式不正確');});
- $('entryForm').addEventListener('change',e=>{if(e.target.name==='type'&&state.editor?.type==='tx'){
+ $('entryForm').addEventListener('change',e=>{if(e.target.name==='type'&&['tx','recurring'].includes(state.editor?.type)){
   const prev=$('f-category')?.value;const cats=CATEGORIES[e.target.value];$('f-category').innerHTML=optionList(cats,cats.includes(prev)?prev:cats[0]);
  }});
  $('editor').addEventListener('click',e=>{if(e.target===$('editor'))closeEditor();});
@@ -600,17 +725,18 @@ function setupEvents(){
  $('importFitdaysCsvBtn').addEventListener('click',()=>$('fitdaysCsvFile').click());
  $('fitdaysCsvFile').addEventListener('change',async(e)=>{try{await importFitdaysCsvFile(e.target.files[0]);}catch(err){alert('FITDAYS CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
  window.addEventListener('online',updateNetwork);window.addEventListener('offline',updateNetwork);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)runAutoRecurring().then(refresh).catch(err=>console.warn('固定收支同步失敗',err));});
 }
 function updateNetwork(){const online=navigator.onLine;$('netStatus').textContent=online?'● 本機紀錄':'● 離線可用';$('netStatus').classList.toggle('offline',!online);}
 async function boot(){
  state.month=localMonth();state.day=localDay();$('moneyMonth').value=state.month;$('foodDay').value=state.day;
  setupEvents();updateNetwork();
- try{await SlowDB.open();await refresh();}catch(err){alert('無法開啟本機資料庫：'+err.message+'。請使用一般 Safari 模式並確認裝置有可用空間。');}
+ try{await SlowDB.open();await runAutoRecurring();await refresh();}catch(err){alert('無法開啟本機資料庫：'+err.message+'。請使用一般 Safari 模式並確認裝置有可用空間。');}
  if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{toast('離線快取尚未啟用，請檢查網路連線');}));
  }
 }
 boot();
 // Expose pure calculation helpers for local smoke tests only. No private records exposed.
-window.SlowdayMath={localDay,addDays,validDate,validMonth,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste,parseAIMeal,bodySeries,bodyMetric,fitdaysPct};
+window.SlowdayMath={localDay,addDays,validDate,validMonth,monthShift,scheduledDate,recurringApplies,recurringTransaction,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste,parseAIMeal,bodySeries,bodyMetric,fitdaysPct};
 })();

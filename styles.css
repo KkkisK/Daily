@@ -98,3 +98,10 @@
 .body-segment-labels{font-size:11px;color:#73776c}
 .body-chart-hint{margin-top:12px}
 @media(max-width:360px){.body-metric{padding:10px}.body-metric-value{font-size:21px}.body-segment-labels{font-size:10px}}
+
+/* v1.5 monthly recurring finances */
+.recurring-card .row-split{gap:8px}.recurring-card .row-split h2{font-size:17px}.recurring-card .row-split .text-button{white-space:nowrap;font-size:12px}
+.recap-line{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.recap-line>span{background:#f3efe7;border-radius:11px;color:#6b7263;padding:10px 11px;flex:1;font-size:11px;min-width:130px;line-height:1.6}.recap-line strong{display:block;color:#4d5c4c;font-size:15px;font-variant-numeric:tabular-nums}
+.recurring-item{border-top:1px solid #e9e5da;padding:12px 0}.recurring-main{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.recurring-main strong{font-size:14px;color:var(--ink)}.rec-amount{font-size:14px!important;white-space:nowrap;font-variant-numeric:tabular-nums}.rec-amount.negative{color:#af7664}.rec-meta{font-size:11px;color:#888779;margin-top:5px;line-height:1.55}.rec-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}.rec-status{font-size:11px;color:#946f44;background:#f6ede1;border-radius:20px;padding:4px 8px}.rec-status.settled{color:#4d7250;background:#e9f0e5}.rec-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rec-actions .text-button{font-size:11px}.rec-action{background:#7d9277;color:white;border:0;border-radius:9px;padding:8px 11px;font-weight:700;font-size:12px;min-height:35px}.rec-action:active{opacity:.8}.recurring-card>.hint{margin-top:8px}
+
+.home-recurring-alert{display:block;text-align:left;width:100%;border:1px solid #dadfce;border-radius:12px;background:#e9eee2;color:#536b53;padding:10px 14px;font-size:12px;font-weight:700;margin:8px 0 14px}.home-recurring-alert[hidden]{display:none!important}
