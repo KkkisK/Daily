@@ -72,14 +72,24 @@
       </section>
 
       <section id="page-weight" class="page" aria-label="體重">
-        <div class="page-head"><div><div class="eyebrow">BODY DIARY</div><h1>體重趨勢</h1><p>看長期變化，不被一天的波動綁住。</p></div><button class="round-add" data-add="weight" aria-label="新增體重">＋</button></div>
+        <div class="page-head"><div><div class="eyebrow">BODY DIARY</div><h1>身體組成</h1><p>體重、體脂與淨體重，一起看長期變化。</p></div><button class="round-add" data-add="weight" aria-label="新增體重">＋</button></div>
         <div class="weight-hero"><div class="row-split"><span class="eyebrow">LATEST WEIGHT</span><button type="button" class="text-button" data-add="target">設定目標 →</button></div><div id="weightHero"></div></div>
-        <article class="card"><div class="row-split"><h2>最近 30 天趨勢</h2><span class="legend">● 體重　<span class="legend-avg">● 7 日平均</span></span></div><div id="weightChart" class="chart"></div><p class="hint" id="weightChartHint">平均值只計算最近 7 天內有記錄的日期。</p></article>
+        <article class="card body-composition-card" aria-label="身體組成與趨勢">
+          <div class="row-split"><h2>身體組成</h2><span class="legend">點選卡片查看趨勢</span></div>
+          <div id="bodyMetricCards" class="body-metric-grid" role="group" aria-label="選擇身體指標"></div>
+          <div class="body-chart-head"><h3 id="bodyChartTitle">體重趨勢</h3><div class="body-periods" id="bodyPeriodTabs" role="group" aria-label="圖表期間">
+            <button type="button" data-body-period="7">7 天</button><button type="button" data-body-period="30">30 天</button><button type="button" data-body-period="90">90 天</button><button type="button" data-body-period="180">180 天</button><button type="button" data-body-period="365">365 天</button>
+          </div></div>
+          <div id="bodyChart" class="chart body-chart"></div>
+          <div id="bodyComparison" class="body-change"></div>
+          <div id="bodyCompositionBreakdown" class="body-breakdown"></div>
+          <p class="hint body-chart-hint">淨體重不等於肌肉量。脂肪重量由體重 × 體脂率推算；體脂計估值會受到水分及測量條件影響，請以長期趨勢為主。</p>
+        </article>
         <article class="card" id="fitdaysSyncCard">
           <div class="row-split"><h2>FITDAYS 健康資料同步</h2><span class="legend">iPhone 捷徑</span></div>
-          <p class="hint">先在 FITDAYS 啟用 Apple 健康同步，再用 iPhone「捷徑」讀取健康資料。這裡可貼上捷徑輸出的 JSON（支援體重、體脂率、BMI、淨體重），或匯入 FITDAYS 匯出的 CSV。資料只留在本機。</p>
+          <p class="hint">先在 FITDAYS 啟用 Apple 健康同步，再用 iPhone「捷徑」讀取健康資料。這裡可貼上捷徑輸出的 JSON，或匯入 FITDAYS 匯出的 CSV。資料只留在本機。</p>
           <div class="sync-steps" aria-label="iPhone 同步三步驟"><span>① 執行捷徑並複製</span><span>② 貼上 JSON</span><span>③ 核對後匯入</span></div>
-          <label class="field-label" for="fitdaysSyncText">捷徑 JSON（也支援多日陣列）</label>
+          <label class="field-label" for="fitdaysSyncText">捷徑 JSON（體重、體脂、BMI、淨體重；支援多日陣列）</label>
           <textarea class="sync-textarea" id="fitdaysSyncText" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder='執行 iPhone 捷徑後，點下方「選取欄位」再貼上 JSON' aria-describedby="fitdaysPasteHint fitdaysJsonPreview"></textarea>
           <div class="button-pair sync-buttons"><button type="button" class="secondary-btn" id="pasteHealthClipboard">嘗試快速貼上</button><button type="button" class="secondary-btn" id="focusHealthPaste">選取欄位手動貼上</button></div>
           <p class="hint paste-hint" id="fitdaysPasteHint" role="status" aria-live="polite">iPhone 若沒有直接貼上：先點「選取欄位手動貼上」，再於文字欄位點一下／長按，選擇 iOS 的「貼上」。</p>
@@ -90,16 +100,16 @@
           <input type="file" id="fitdaysCsvFile" accept=".csv,text/csv" hidden>
           <p class="tiny" id="fitdaysSyncStatus">尚未匯入 FITDAYS 資料；相同日期會先詢問，再更新原本紀錄。</p>
         </article>
-        <div class="section-title"><h2>體重紀錄</h2><span>每天最多一筆，可重新編輯</span></div><div id="weightList"></div>
+        <div class="section-title"><h2>身體紀錄</h2><span>每天最多一筆，可重新編輯</span></div><div id="weightList"></div>
       </section>
 
       <section id="page-settings" class="page" aria-label="設定與備份">
         <div class="page-head"><div><div class="eyebrow">YOUR SPACE</div><h1>設定與資料</h1><p>你的生活紀錄，掌握在自己手裡。</p></div></div>
         <article class="card notice"><h2>資料保存在這台裝置</h2><p>App 使用 IndexedDB 儲存，不會將記帳、飲食或體重資料自動上傳至 GitHub。若清除網站資料、移除 App 或手機儲存空間不足，資料仍可能遺失。</p><p><strong>請定期匯出 JSON 完整備份。</strong> Safari 與主畫面 App 的資料空間可能互相獨立，建議固定從主畫面圖示開啟並記錄。</p></article>
-        <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、飲食、常用食物、體重、預算與目標，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
+        <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、飲食、常用食物、身體組成、預算與目標，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
         <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">慢慢日常 · v1.3.2　✿　沒有廣告，也沒有追蹤程式</div>
+        <div class="footer-note">慢慢日常 · v1.4　✿　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">

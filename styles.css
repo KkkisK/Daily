@@ -71,3 +71,30 @@
 .ai-card-content .ai-preview[hidden]{display:none}
 .ai-card-content .ai-clipboard-buttons{margin-top:7px}
 .ai-card-content .ai-clipboard-buttons+.ai-preview+.button-pair{margin-top:9px}
+
+/* v1.4 body composition: compact touch cards and flexible trend chart */
+.body-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:16px}
+.body-metric{border:1px solid #e5e2d6;background:#fdfbf5;border-radius:15px;text-align:left;padding:12px;display:flex;flex-direction:column;gap:4px;color:#465345;min-width:0;min-height:105px}
+.body-metric.selected{background:#e7ecdf;border-color:#92a58a;box-shadow:0 0 0 1px #92a58a inset}
+.body-metric-label{font-size:11px;color:#6e7968;font-weight:650}
+.body-metric-value{font-size:24px;line-height:1.3;font-weight:780;font-variant-numeric:tabular-nums;white-space:nowrap}
+.body-metric-value small{font-size:11px;color:#7a8375;font-weight:500}
+.body-metric-date{font-size:10px;color:#929186}
+.body-metric:last-child{grid-column:span 2;min-height:82px}
+.body-chart-head{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.body-chart-head h3{font-size:15px;color:#50664d}
+.body-periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;background:#f0f1e8;border-radius:12px;padding:4px}
+.body-periods button{border:0;border-radius:9px;background:transparent;padding:9px 0;color:#778272;font-size:11px;min-height:38px;font-weight:650;white-space:nowrap}
+.body-periods button.selected{background:#fffefa;color:#465d48;box-shadow:0 1px 5px #3b514018}
+.body-chart{margin:8px 0 0;min-height:175px}
+.body-change{font-size:11px;color:#626f5d;padding:8px 12px;border-radius:10px;background:#f1f2eb}
+.body-breakdown{margin-top:12px;padding:14px;border-radius:14px;background:#ecf0e7}
+.body-breakdown-title,.body-segment-labels{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.body-breakdown-title{font-size:12px;color:#55694e}
+.body-breakdown-title span{font-size:10px;color:#8a9383}
+.body-segments{display:flex;overflow:hidden;height:12px;border-radius:30px;margin:12px 0 8px;background:#e9e6de}
+.body-fat-segment{background:#c6a18b}
+.body-lean-segment{background:#8a9f80}
+.body-segment-labels{font-size:11px;color:#73776c}
+.body-chart-hint{margin-top:12px}
+@media(max-width:360px){.body-metric{padding:10px}.body-metric-value{font-size:21px}.body-segment-labels{font-size:10px}}
