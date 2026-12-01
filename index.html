@@ -77,7 +77,7 @@
         <article class="card"><div class="row-split"><h2>最近 30 天趨勢</h2><span class="legend">● 體重　<span class="legend-avg">● 7 日平均</span></span></div><div id="weightChart" class="chart"></div><p class="hint" id="weightChartHint">平均值只計算最近 7 天內有記錄的日期。</p></article>
         <article class="card" id="fitdaysSyncCard">
           <div class="row-split"><h2>FITDAYS 健康資料同步</h2><span class="legend">iPhone 捷徑</span></div>
-          <p class="hint">先在 FITDAYS 啟用 Apple 健康同步，再用 iPhone「捷徑」讀取健康資料。這裡可貼上捷徑輸出的 JSON，或匯入 FITDAYS 匯出的 CSV。資料只留在本機。</p>
+          <p class="hint">先在 FITDAYS 啟用 Apple 健康同步，再用 iPhone「捷徑」讀取健康資料。這裡可貼上捷徑輸出的 JSON（支援體重、體脂率、BMI、淨體重），或匯入 FITDAYS 匯出的 CSV。資料只留在本機。</p>
           <div class="sync-steps" aria-label="iPhone 同步三步驟"><span>① 執行捷徑並複製</span><span>② 貼上 JSON</span><span>③ 核對後匯入</span></div>
           <label class="field-label" for="fitdaysSyncText">捷徑 JSON（也支援多日陣列）</label>
           <textarea class="sync-textarea" id="fitdaysSyncText" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder='執行 iPhone 捷徑後，點下方「選取欄位」再貼上 JSON' aria-describedby="fitdaysPasteHint fitdaysJsonPreview"></textarea>
@@ -99,7 +99,7 @@
         <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、飲食、常用食物、體重、預算與目標，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
         <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">慢慢日常 · v1.3.1　✿　沒有廣告，也沒有追蹤程式</div>
+        <div class="footer-note">慢慢日常 · v1.3.2　✿　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">

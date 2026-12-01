@@ -5,7 +5,7 @@ const $=(id)=>document.getElementById(id);
 const CATEGORIES={expense:['餐飲','飲料','購物','交通','日常','娛樂','醫療','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
 const SLOTS=['早餐','午餐','晚餐','點心','其他'];
 const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算'};
-const CSV_COLS={transactions:['id','date','type','category','title','amountTWD','method','note','createdAt'],meals:['id','date','slot','name','portion','calories','proteinG','createdAt'],weights:['id','date','kg','bodyFatPct','bmi','muscleKg','waterPct','createdAt'],favorites:['id','name','portion','calories','proteinG','createdAt'],budgets:['id','month','category','amountTWD']};
+const CSV_COLS={transactions:['id','date','type','category','title','amountTWD','method','note','createdAt'],meals:['id','date','slot','name','portion','calories','proteinG','createdAt'],weights:['id','date','kg','bodyFatPct','bmi','leanBodyMassKg','muscleKg','waterPct','createdAt'],favorites:['id','name','portion','calories','proteinG','createdAt'],budgets:['id','month','category','amountTWD']};
 const STORE_NAMES=window.SlowDB.STORES;
 const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],page:'home',month:'',day:'',editor:null};
 const esc=(v)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -53,7 +53,7 @@ function renderHome(){
 function itemHTML(r,type){
  if(type==='tx'){return `<div class="item-card"><div class="item-icon ${r.type}">${r.type==='expense'?'−':'＋'}</div><div class="item-body"><div class="item-title">${esc(r.title)}</div><div class="item-sub">${esc(r.date)} · ${esc(r.category)}${r.method?' · '+esc(r.method):''}</div></div><div class="item-value ${r.type==='expense'?'negative':''}">${r.type==='expense'?'−':'＋'}${fmtMoney(r.amountCents)}</div><button class="edit-btn" data-edit="tx:${esc(r.id)}" aria-label="編輯記帳">⋯</button></div>`;}
  if(type==='meal'){return `<div class="item-card"><div class="item-icon">♨</div><div class="item-body"><div class="item-title">${esc(r.name)}</div><div class="item-sub">${esc(r.portion||'未填份量')} · ${esc(r.slot)} · 蛋白質 ${numFmt(r.proteinG)}g</div></div><div class="item-value">${numFmt(r.calories)} <span class="tiny">kcal</span></div><button class="edit-btn" data-edit="meal:${esc(r.id)}" aria-label="編輯飲食">⋯</button></div>`;}
- return `<div class="item-card"><div class="item-icon">♡</div><div class="item-body"><div class="item-title">${numFmt(r.kg)} kg</div><div class="item-sub">${esc(r.date)}${r.bodyFatPct!=null?' · 體脂 '+numFmt(r.bodyFatPct)+'%':''}${r.muscleKg!=null?' · 肌肉 '+numFmt(r.muscleKg)+'kg':''}</div></div><button class="edit-btn" data-edit="weight:${esc(r.id)}" aria-label="編輯體重">⋯</button></div>`;
+ return `<div class="item-card"><div class="item-icon">♡</div><div class="item-body"><div class="item-title">${numFmt(r.kg)} kg</div><div class="item-sub">${esc(r.date)}${r.bodyFatPct!=null?' · 體脂 '+numFmt(r.bodyFatPct)+'%':''}${r.leanBodyMassKg!=null?' · 淨體重 '+numFmt(r.leanBodyMassKg)+'kg':''}${r.muscleKg!=null?' · 肌肉 '+numFmt(r.muscleKg)+'kg':''}</div></div><button class="edit-btn" data-edit="weight:${esc(r.id)}" aria-label="編輯體重">⋯</button></div>`;
 }
 function renderMoney(){
  if($('moneyMonth').value!==state.month)$('moneyMonth').value=state.month;
@@ -98,7 +98,7 @@ function renderWeight(){
  const ws=getWeightSummary(),target=currentSettings().targetKg;
  if(!ws){$('weightHero').innerHTML=`<div class="value">— <span class="unit">kg</span></div><div class="meta">還沒有體重紀錄</div><div class="extra">${target===null?'尚未設定目標':`目標 ${numFmt(target)} kg`}</div>`;}
  else{const diff=ws.prev?ws.latest.kg-ws.prev.kg:null;
- $('weightHero').innerHTML=`<div class="value">${numFmt(ws.latest.kg)} <span class="unit">kg</span></div><div class="meta">最近紀錄 ${esc(ws.latest.date)}</div><div class="extra"><span>近 7 日平均 ${ws.avg===null?'—':numFmt(ws.avg)+' kg'}（${ws.days} 天）</span>${ws.latest.bodyFatPct!=null?`<span>體脂 ${numFmt(ws.latest.bodyFatPct)}%</span>`:''}<span>目標 ${target===null?'尚未設定':numFmt(target)+' kg'}</span>${diff===null?'':`<span>相較上筆 ${diff>0?'+':''}${numFmt(diff)} kg</span>`}</div>`;
+ $('weightHero').innerHTML=`<div class="value">${numFmt(ws.latest.kg)} <span class="unit">kg</span></div><div class="meta">最近紀錄 ${esc(ws.latest.date)}</div><div class="extra"><span>近 7 日平均 ${ws.avg===null?'—':numFmt(ws.avg)+' kg'}（${ws.days} 天）</span>${ws.latest.bodyFatPct!=null?`<span>體脂 ${numFmt(ws.latest.bodyFatPct)}%</span>`:''}${ws.latest.bmi!=null?`<span>BMI ${numFmt(ws.latest.bmi)}</span>`:''}${ws.latest.leanBodyMassKg!=null?`<span>淨體重 ${numFmt(ws.latest.leanBodyMassKg)} kg</span>`:''}<span>目標 ${target===null?'尚未設定':numFmt(target)+' kg'}</span>${diff===null?'':`<span>相較上筆 ${diff>0?'+':''}${numFmt(diff)} kg</span>`}</div>`;
  }
  $('weightChart').innerHTML=weightChart();$('weightList').innerHTML=state.weights.length?[...state.weights].sort(byDateDesc).map(w=>itemHTML(w,'weight')).join(''):empty('還沒有體重資料。');
 }
@@ -125,7 +125,7 @@ function openEditor(type,id=null,extra={}){
   html=`<div class="form-grid">${type==='meal'?field('日期','date','date',record?.date||state.day,'required',true)+selectField('餐別','slot',SLOTS,record?.slot||'午餐',true):''}${field('食物名稱','name','text',record?.name||'','required maxlength="80" placeholder="例如：拿鐵咖啡"',true)}${field('份量','portion','text',record?.portion||'','maxlength="80" placeholder="例如：中杯 1 杯"',true)}${field('熱量（kcal）','calories','number',record?.calories??'','required min="0" max="20000" step="0.01" inputmode="decimal"')}${field('蛋白質（g）','proteinG','number',record?.proteinG??'','required min="0" max="2000" step="0.01" inputmode="decimal"')}</div>`;
   if(type==='meal'&&!editing)html+=`<label class="check-row"><input type="checkbox" name="saveFavorite"> 同時存入常用食物，方便下次快速記錄</label>`;
  }else if(type==='weight'){
-  html=`<div class="form-grid">${field('日期','date','date',record?.date||localDay(),'required',true)}${field('體重（kg）','kg','number',record?.kg??'','required min="1" max="500" step="0.01" inputmode="decimal"',true)}${field('體脂率（%，選填）','bodyFatPct','number',record?.bodyFatPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('BMI（選填）','bmi','number',record?.bmi??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('肌肉量（kg，選填）','muscleKg','number',record?.muscleKg??'','min="0" max="300" step="0.01" inputmode="decimal"')}${field('體水分（%，選填）','waterPct','number',record?.waterPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}</div>`;
+  html=`<div class="form-grid">${field('日期','date','date',record?.date||localDay(),'required',true)}${field('體重（kg）','kg','number',record?.kg??'','required min="1" max="500" step="0.01" inputmode="decimal"',true)}${field('體脂率（%，選填）','bodyFatPct','number',record?.bodyFatPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('BMI（選填）','bmi','number',record?.bmi??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('淨體重／除脂體重（kg，選填；不是肌肉量）','leanBodyMassKg','number',record?.leanBodyMassKg??'','min="0" max="500" step="0.01" inputmode="decimal"')}${field('肌肉量（kg，選填）','muscleKg','number',record?.muscleKg??'','min="0" max="300" step="0.01" inputmode="decimal"')}${field('體水分（%，選填）','waterPct','number',record?.waterPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}</div>`;
  }else if(type==='budget'){
   const current=record?.month||state.month;
   html=`<div class="form-grid">${field('預算月份','month','month',current,'required',true)}${selectField('預算分類','category',['全部',...CATEGORIES.expense],record?.category||'全部',true)}${field('預算金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"',true)}</div>`;
@@ -162,7 +162,7 @@ async function saveEditor(e){
    if(!record.name)throw Error('請輸入食物名稱');
    if(type==='meal'){record.date=getF(form,'date');record.slot=getF(form,'slot');if(!validDate(record.date)||!SLOTS.includes(record.slot))throw Error('請選擇有效日期與餐別');}
   }else if(type==='weight'){
-   store='weights';record={id:oldId||idNew(),date:getF(form,'date'),kg:asNum(getF(form,'kg'),1,500),createdAt:now};for(const [name,max] of Object.entries({bodyFatPct:100,bmi:100,muscleKg:300,waterPct:100})){const v=getF(form,name);if(v!=='')record[name]=asNum(v,0,max);}
+   store='weights';record={id:oldId||idNew(),date:getF(form,'date'),kg:asNum(getF(form,'kg'),1,500),createdAt:now};for(const [name,max] of Object.entries({bodyFatPct:100,bmi:100,leanBodyMassKg:500,muscleKg:300,waterPct:100})){const v=getF(form,name);if(v!=='')record[name]=asNum(v,0,max);}
    if(!validDate(record.date))throw Error('日期格式錯誤');
    if(state.weights.some(w=>w.date===record.date&&w.id!==oldId))throw Error('這一天已有體重紀錄，請編輯原紀錄');
   }else if(type==='budget'){
@@ -236,7 +236,7 @@ function validateRecord(store,r,fromCSV=false){
   if(store==='meals'){if(!validDate(r.date)||!SLOTS.includes(r.slot))throw Error('飲食日期或餐別無效');ret.date=r.date;ret.slot=r.slot;}return ret;
  }
  if(store==='weights'){
-  if(!validDate(r.date))throw Error('體重日期格式不正確');const weight={...tm,date:r.date,kg:asNum(r.kg,1,500)};for(const [name,max] of Object.entries({bodyFatPct:100,bmi:100,muscleKg:300,waterPct:100})){if(r[name]!==undefined&&r[name]!==null&&r[name]!=='')weight[name]=asNum(r[name],0,max);}return weight;
+  if(!validDate(r.date))throw Error('體重日期格式不正確');const weight={...tm,date:r.date,kg:asNum(r.kg,1,500)};for(const [name,max] of Object.entries({bodyFatPct:100,bmi:100,leanBodyMassKg:500,muscleKg:300,waterPct:100})){if(r[name]!==undefined&&r[name]!==null&&r[name]!=='')weight[name]=asNum(r[name],0,max);}return weight;
  }
  if(store==='budgets'){
   if(!validMonth(r.month)||!['全部',...CATEGORIES.expense].includes(r.category))throw Error('預算月份或分類無效');
@@ -298,10 +298,11 @@ function fitdaysFromJSON(obj){
  for(const [key,aliases,max] of [
    ['bodyFatPct',['bodyFatPct','bodyFat','fatPercentage'],100],
    ['bmi',['bmi','BMI'],100],
+   ['leanBodyMassKg',['leanBodyMassKg','leanMassKg','leanBodyMass','fatFreeMassKg'],500],
    ['muscleKg',['muscleKg','muscleMassKg'],300],
    ['waterPct',['waterPct','bodyWaterPct'],100]]){
    const found=aliases.find(k=>obj[k]!==undefined);
-   if(found){let v=fitdaysNumber(obj[found],0,max,key);if(v!==null){if(key.endsWith('Pct')&&v>0&&v<1&&String(obj[found]).indexOf('%')<0)v=Math.round(v*10000)/100;fields[key]=v;}}
+   if(found){let v=fitdaysNumber(obj[found],0,max,key);if(v!==null){if(key.endsWith('Pct')&&String(obj[found]).indexOf('%')<0){const raw=Number(String(obj[found]).trim().replace(/,/g,''));if(Number.isFinite(raw)&&raw>0&&raw<1)v=Math.round(raw*10000)/100;}fields[key]=v;}}
  }
  return {date,kg,...fields};
 }
@@ -310,7 +311,7 @@ function fitdaysFromCSV(src){
  const normalize=s=>String(s).toLowerCase().replace(/\s+/g,'').replace(/[()%％（）\[\]【】_\-\.\/:]/g,'');
  const heads=parsed.heads.map(normalize);
  function find(keys){const idx=heads.findIndex(h=>keys.some(k=>h===normalize(k)));return idx<0?null:parsed.heads[idx];}
- const nameMap={date:find(['date','datetime','measurementdate','測量日期','測量時間','日期','時間日期','日期時間','測試日期']),weightKg:find(['weight','weightkg','bodyweight','體重','體重kg','重量kg','重量']),bodyFatPct:find(['bodyfat','bodyfat%','bodyfatpercentage','bodyfatpct','fat','體脂','體脂率','脂肪率']),bmi:find(['bmi','身體質量指數','體質指數']),muscleKg:find(['muscle','musclemass','musclemasskg','肌肉量','肌肉重','肌肉重量']),waterPct:find(['water','bodywater','bodywater%','waterpercentage','體水分','水分率','水分'])};
+ const nameMap={date:find(['date','datetime','measurementdate','測量日期','測量時間','日期','時間日期','日期時間','測試日期']),weightKg:find(['weight','weightkg','bodyweight','體重','體重kg','重量kg','重量']),bodyFatPct:find(['bodyfat','bodyfat%','bodyfatpercentage','bodyfatpct','fat','體脂','體脂率','脂肪率']),bmi:find(['bmi','身體質量指數','體質指數']),leanBodyMassKg:find(['leanbodymass','leanbodymasskg','leanmass','leanmasskg','fatfreebodyweight','fatfreemass','fatfreemasskg','淨體重','淨體重kg','除脂體重','除脂體重kg','去脂體重','去脂體重kg']),muscleKg:find(['muscle','musclemass','musclemasskg','肌肉量','肌肉重','肌肉重量']),waterPct:find(['water','bodywater','bodywater%','waterpercentage','體水分','水分率','水分'])};
  if(!nameMap.date||!nameMap.weightKg)throw Error('找不到「日期」和「體重」欄位，請使用 FITDAYS 的資料表匯出 CSV（不是比較圖圖片）');
  if(parsed.rows.length>20000)throw Error('單次最多匯入 20,000 筆');
  const entries=parsed.rows.map((row,i)=>{try{const obj={};for(const [key,column] of Object.entries(nameMap))if(column)obj[key]=row[column];return fitdaysFromJSON(obj);}catch(err){throw Error(`CSV 第 ${i+2} 行：${err.message}`);}});
@@ -472,7 +473,7 @@ function previewFitdaysPaste(){
   const records=readFitdaysPaste(src),byDate=new Map();for(const row of records)byDate.set(row.date,row);
   const rows=[...byDate.values()].sort((a,b)=>b.date.localeCompare(a.date));
   const overwrite=rows.filter(x=>state.weights.some(w=>w.date===x.date)).length;
-  let summary=rows.length===1?`資料預覽：${rows[0].date}・${numFmt(rows[0].kg)} kg${rows[0].bodyFatPct!=null?'・體脂 '+numFmt(rows[0].bodyFatPct)+'%':''}`:
+  let summary=rows.length===1?`資料預覽：${rows[0].date}・${numFmt(rows[0].kg)} kg${rows[0].bodyFatPct!=null?'・體脂 '+numFmt(rows[0].bodyFatPct)+'%':''}${rows[0].bmi!=null?'・BMI '+numFmt(rows[0].bmi):''}${rows[0].leanBodyMassKg!=null?'・淨體重 '+numFmt(rows[0].leanBodyMassKg)+' kg':''}`:
     `資料預覽：${rows.length} 天（${rows[rows.length-1].date} ～ ${rows[0].date}）`;
   if(overwrite)summary+=`。已有 ${overwrite} 天紀錄，確認後將更新`;
   else summary+='。目前沒有相同日期紀錄';
