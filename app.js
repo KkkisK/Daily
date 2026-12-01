@@ -132,13 +132,24 @@ function openEditor(type,id=null,extra={}){
   $('modalTitle').textContent='設定體重目標';$('saveEntry').textContent='儲存目標';const kg=currentSettings().targetKg;
   html=`<div class="form-grid">${field('目標體重（kg）','kg','number',kg??'','required min="1" max="500" step="0.01" inputmode="decimal"',true)}</div><p class="hint">這只是自己設定的目標，App 不會自動計算減重速度或限制熱量。</p>`;
  }
- $('modalFields').innerHTML=html;$('editor').showModal();
+ $('modalFields').innerHTML=html;clearEditorError();$('editor').showModal();
 }
-function closeEditor(){if($('editor').open)$('editor').close();state.editor=null;}
+function clearEditorError(){
+ const el=$('editorError'),action=$('editExistingWeight');
+ el.textContent='';el.hidden=true;action.hidden=true;action.dataset.existingId='';
+}
+function showEditorError(message,existing=null){
+ // A <dialog> sits in the browser top layer: toasts outside it can be invisible on iOS.
+ const el=$('editorError'),action=$('editExistingWeight');
+ el.textContent=String(message||'儲存失敗，請再試一次');el.hidden=false;
+ action.hidden=!existing;action.dataset.existingId=existing?.id||'';
+ try{el.scrollIntoView({behavior:'auto',block:'nearest'});}catch(_){}
+}
+function closeEditor(){if($('editor').open)$('editor').close();state.editor=null;clearEditorError();}
 function getF(form,key){return form.elements.namedItem(key)?.value??'';}
 function checked(form,key){return form.elements.namedItem(key)?.checked||false;}
 async function saveEditor(e){
- e.preventDefault();const edit=state.editor;if(!edit)return;const {type,id}=edit;const form=$('entryForm');const oldId=id;const now=recentTime();
+ e.preventDefault();const edit=state.editor;if(!edit)return;clearEditorError();const {type,id}=edit;const form=$('entryForm');const oldId=id;const now=recentTime();
  try{
   let store,record;
   if(type==='tx'){
@@ -165,7 +176,10 @@ async function saveEditor(e){
   if(type==='budget'&&oldId&&oldId!==record.id)await SlowDB.del('budgets',oldId);
   if(type==='meal'&&!oldId&&checked(form,'saveFavorite')){await SlowDB.put('favorites',{id:idNew(),name:record.name,portion:record.portion,calories:record.calories,proteinG:record.proteinG,createdAt:now});}
   closeEditor();await refresh();toast('已儲存 ✓');
- }catch(err){toast(err.message||'儲存失敗，請再試一次');}
+ }catch(err){
+  const existing=type==='weight'?state.weights.find(w=>w.date===getF(form,'date')&&w.id!==oldId):null;
+  showEditorError(err.message||'儲存失敗，請再試一次',existing);
+ }
 }
 async function deleteEditor(){const edit=state.editor;if(!edit?.id)return;const store={tx:'transactions',meal:'meals',weight:'weights',favorite:'favorites',budget:'budgets'}[edit.type];if(!store)return;if(!confirm('確定要刪除這筆紀錄嗎？刪除後無法復原。'))return;try{await SlowDB.del(store,edit.id);closeEditor();await refresh();toast('已刪除紀錄');}catch(err){toast('刪除失敗：'+err.message);}}
 async function quickFavorite(id){const fav=state.favorites.find(x=>x.id===id);if(!fav)return;try{await SlowDB.put('meals',{id:idNew(),date:state.day,slot:'點心',name:fav.name,portion:fav.portion,calories:fav.calories,proteinG:fav.proteinG,createdAt:recentTime()});await refresh();toast(`已加入 ${fav.name}（${state.day}，點心）`);}catch(err){toast('新增失敗：'+err.message);}}
@@ -338,6 +352,11 @@ function setupEvents(){
   if(btn.hasAttribute('data-close')){closeEditor();return;}
  });
  $('entryForm').addEventListener('submit',saveEditor);
+ $('editExistingWeight').addEventListener('click',()=>{
+  const id=$('editExistingWeight').dataset.existingId;
+  if(id&&state.weights.some(w=>w.id===id))openEditor('weight',id);
+  else showEditorError('找不到當日紀錄，請先重新載入頁面。');
+ });
  $('deleteEntry').addEventListener('click',deleteEditor);
  $('moneyMonth').addEventListener('change',e=>{if(validMonth(e.target.value)){state.month=e.target.value;renderMoney();}else toast('月份格式不正確');});
  $('foodDay').addEventListener('change',e=>{if(validDate(e.target.value)){state.day=e.target.value;renderFood();}else toast('日期格式不正確');});
