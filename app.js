@@ -503,7 +503,7 @@ function readFitdaysPaste(src){
  if(arr.length>20000)throw Error('一次最多 20,000 筆');
  return arr.map(fitdaysFromJSON);
 }
-// AI Photo-to-Meal bridge v1.3.1 — local prompt with optional meal context; no API or auto-save.
+// AI Photo-to-Meal bridge v1.5.1 — repair common copy/paste artifacts safely; no API or auto-save.
 const AI_PROMPT=`請根據我提供的餐點補充資訊，以及我有附上時的照片，估算「我實際吃下的份量」的熱量與蛋白質。請用繁體中文回答。
 
 判斷時：
@@ -512,7 +512,7 @@ const AI_PROMPT=`請根據我提供的餐點補充資訊，以及我有附上時
 3. 如果沒有可靠營養資料，就結合照片和描述估算，並在 notes 寫明主要假設與不確定因素（如用油、醬料、尺寸、實際重量）。若照片與描述有矛盾，優先向我確認，不要假裝知道。
 4. 按我實際吃下的份量計算，沒有吃的配菜、少加的醬料應扣除。多個食物請合併成一筆整份總計；不應自行套用減重目標。
 
-只回傳單一 JSON 物件，不要 Markdown、程式碼區塊或前後解說，格式與鍵名固定如下：
+只回傳單一純文字 JSON 物件，不要 Markdown、程式碼區塊、HTML 格式或前後解說。請使用正常空白及英文雙引號，不要輸出 &#x20;、&nbsp;、HTML 編碼或每行結尾的反斜線\。格式與鍵名固定如下：
 {
   "name": "主要餐點名稱（繁體中文）",
   "portion": "實際吃下的份量，例如 1 份／半份／中杯 360 ml",
@@ -545,18 +545,27 @@ function aiNumeric(v,kind,max){
  if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>max)throw Error(`${kind==='calories'?'熱量':'蛋白質'}數值不合理，請重新檢查`);
  return Math.round(n*100)/100;
 }
+// Common iPhone/share-sheet copies turn indentation into HTML spaces and append
+// a backslash at the end of each line. Only normalize this known *invalid*
+// representation after ordinary JSON.parse has already failed.
+function normalizeAIPaste(text){
+ return String(text)
+  .replace(/&amp;(?=(?:#x20|#32|nbsp);)/gi,'&')
+  .replace(/(?:&#x20;|&#32;|&nbsp;)/gi,' ')
+  .replace(/\\[ \t]*(?=\r?\n)/g,'');
+}
 function parseAIMeal(src){
  const raw=String(src??'').trim().replace(/^\uFEFF/,'');
  if(!raw)throw Error('請先貼上 ChatGPT 的營養分析 JSON');
  if(raw.length>30000)throw Error('內容太長，請只貼一筆餐點的 JSON');
  let data;
  try{data=JSON.parse(raw);}catch(_){
-  // Accept a Markdown JSON fence or a short preface/afterword as a convenience.
+  // Accept a Markdown JSON fence/preface, or repair known copy/paste artifacts.
   const fence=raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const text=fence?fence[1]:raw;
+  const text=normalizeAIPaste(fence?fence[1]:raw);
   const left=text.indexOf('{'),right=text.lastIndexOf('}');
   if(left<0||right<=left)throw Error('找不到 JSON；請讓 ChatGPT 只輸出 JSON 物件');
-  try{data=JSON.parse(text.slice(left,right+1));}catch(_){throw Error('JSON 格式不正確。請檢查英文引號、逗號與大括號');}
+  try{data=JSON.parse(text.slice(left,right+1));}catch(_){throw Error('JSON 格式不正確。請確認英文引號、逗號與大括號；若看到 &#x20; 或行尾反斜線，請重新複製完整 JSON');}
  }
  if(!data||Array.isArray(data)||typeof data!=='object')throw Error('一次只能匯入一筆餐點的 JSON 物件');
  const name=truncate(data.name??data.foodName??data.food??'',80);
