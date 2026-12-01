@@ -105,3 +105,22 @@
 .recurring-item{border-top:1px solid #e9e5da;padding:12px 0}.recurring-main{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.recurring-main strong{font-size:14px;color:var(--ink)}.rec-amount{font-size:14px!important;white-space:nowrap;font-variant-numeric:tabular-nums}.rec-amount.negative{color:#af7664}.rec-meta{font-size:11px;color:#888779;margin-top:5px;line-height:1.55}.rec-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}.rec-status{font-size:11px;color:#946f44;background:#f6ede1;border-radius:20px;padding:4px 8px}.rec-status.settled{color:#4d7250;background:#e9f0e5}.rec-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rec-actions .text-button{font-size:11px}.rec-action{background:#7d9277;color:white;border:0;border-radius:9px;padding:8px 11px;font-weight:700;font-size:12px;min-height:35px}.rec-action:active{opacity:.8}.recurring-card>.hint{margin-top:8px}
 
 .home-recurring-alert{display:block;text-align:left;width:100%;border:1px solid #dadfce;border-radius:12px;background:#e9eee2;color:#536b53;padding:10px 14px;font-size:12px;font-weight:700;margin:8px 0 14px}.home-recurring-alert[hidden]{display:none!important}
+
+/* v1.6: iPhone Safari may zoom when focusing a form control using <16px text. Keep pinch-to-zoom accessible. */
+@media (hover:none) and (pointer:coarse){
+ input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px!important;}
+}
+/* Card monthly summaries. Card spend is a view of ledger expenses, never an extra transaction. */
+.credit-card-section .row-split{gap:10px;align-items:center}
+.credit-card-section .row-split h2{font-size:17px}
+.card-total{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;background:#e9eee4;padding:12px 14px;border-radius:12px;margin:12px 0;color:#4c6251}
+.card-total div{display:flex;flex-direction:column;gap:4px}.card-total div>span{font-size:11px}
+.card-total strong{font-size:22px;font-variant-numeric:tabular-nums}.card-total>span{font-size:11px;color:#758274}
+.bank-card{background:#fffdf7;border:1px solid #e3dfd3;border-radius:13px;margin-top:9px;overflow:hidden}
+.bank-card summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px;cursor:pointer;list-style:none}
+.bank-card summary::-webkit-details-marker{display:none}.bank-card summary::marker{content:""}
+.bank-card summary strong{display:block;font-size:14px;color:#4e5c4e}.bank-card summary small{display:block;color:#8c8e83;font-size:11px;margin-top:5px}
+.bank-card-total{font-size:15px;white-space:nowrap;font-weight:800;color:#576e57;font-variant-numeric:tabular-nums}.bank-card-total span{font-size:11px;color:#9aa294}
+.bank-card-detail{border-top:1px solid #ece9df;padding:3px 12px 12px}.bank-tx{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px dashed #eee9db;font-size:12px}.bank-tx strong{white-space:nowrap;font-size:12px}
+.bank-card-detail>.text-button{margin-top:11px}.bank-unassigned{background:#fbf1e8;border-color:#e6cdb8}
+.card-payment-hint{border-top:1px dashed #ebe5d8;padding-top:11px;margin-top:15px}.card-select-field[hidden]{display:none!important}.card-select-field .hint{margin-top:6px}
