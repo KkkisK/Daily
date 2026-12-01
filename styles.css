@@ -8,3 +8,15 @@
 
 /* v1.2: errors must be inside the modal top layer, not behind its backdrop. */
 .editor-error{margin:12px 0 8px;padding:12px 14px;border:1px solid #d8ad9f;border-radius:12px;background:#fff0e9;color:#924b3e;font-size:13px;line-height:1.6;font-weight:600;white-space:pre-line}.editor-edit-existing{display:block;width:100%;margin:7px 0 10px;text-align:center}.editor-error[hidden],.editor-edit-existing[hidden]{display:none!important}
+
+/* v1.2.1: iPhone-friendly clipboard bridge: explicit native paste fallback, durable status, pre-import preview. */
+.sync-steps{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 14px}
+.sync-steps span{font-size:10px;background:#f3eee5;color:#687863;border-radius:20px;padding:7px 9px;font-weight:670}
+.sync-buttons{margin-top:10px}
+.sync-buttons button{min-height:46px;font-size:11px;line-height:1.45;white-space:normal}
+.paste-hint{background:#f5f3e9;border-radius:10px;padding:10px 12px;line-height:1.6;color:#64745d}
+.paste-hint-warning{background:#fff1e8;color:#965b45}
+.sync-preview{background:#fbfaf5;border:1px dashed #d9d7c8;padding:13px;border-radius:12px;margin:12px 0 2px;color:#706d61;font-size:12px;line-height:1.7;white-space:pre-wrap}
+.sync-preview-ok{background:#eef2e9;border:1px solid #bdcfb6;color:#4c674e}
+.sync-preview-warning{background:#fff2e8;border:1px solid #e3c2ad;color:#995a43}
+@media(max-width:370px){.sync-steps span{font-size:9px;padding:6px 7px}.sync-buttons button{font-size:10px}}

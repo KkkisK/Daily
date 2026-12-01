@@ -329,12 +329,60 @@ async function saveFitdaysRecords(records){
  $('fitdaysSyncStatus').textContent=`已匯入 ${items.length} 天，更新 ${overwrite} 天；最近一次：${new Date().toLocaleString('zh-TW')}`;
  toast(`FITDAYS 匯入成功 ${items.length} 天 ✓`);return true;
 }
+function readFitdaysPaste(src){
+ const str=src.trim();
+ if(!str)throw Error('請先貼上捷徑輸出的 JSON');
+ if(str.length>1000000)throw Error('資料過長');
+ let parsed;try{parsed=JSON.parse(str);}catch(err){throw Error('JSON 格式不完整，請重新執行捷徑並貼上全部文字');}
+ const arr=Array.isArray(parsed)?parsed:(Array.isArray(parsed.records)?parsed.records:[parsed]);
+ if(!arr.length)throw Error('沒有可匯入的體重紀錄');
+ if(arr.length>20000)throw Error('一次最多 20,000 筆');
+ return arr.map(fitdaysFromJSON);
+}
+function setPasteHint(message,isError=false){
+ const el=$('fitdaysPasteHint');el.textContent=message;el.classList.toggle('paste-hint-warning',isError);
+}
+function previewFitdaysPaste(){
+ const el=$('fitdaysJsonPreview'),src=$('fitdaysSyncText').value;
+ if(!src.trim()){el.className='sync-preview';el.textContent='尚未貼上資料。匯入前會在這裡顯示日期、體重與是否覆蓋舊紀錄。';return;}
+ try{
+  const records=readFitdaysPaste(src),byDate=new Map();for(const row of records)byDate.set(row.date,row);
+  const rows=[...byDate.values()].sort((a,b)=>b.date.localeCompare(a.date));
+  const overwrite=rows.filter(x=>state.weights.some(w=>w.date===x.date)).length;
+  let summary=rows.length===1?`資料預覽：${rows[0].date}・${numFmt(rows[0].kg)} kg${rows[0].bodyFatPct!=null?'・體脂 '+numFmt(rows[0].bodyFatPct)+'%':''}`:
+    `資料預覽：${rows.length} 天（${rows[rows.length-1].date} ～ ${rows[0].date}）`;
+  if(overwrite)summary+=`。已有 ${overwrite} 天紀錄，確認後將更新`;
+  else summary+='。目前沒有相同日期紀錄';
+  if(rows.length===1&&rows[0].date<addDays(localDay(),-7))summary+='。請注意：量測日期是較早的日期';
+  el.className='sync-preview sync-preview-ok';el.textContent=summary;
+ }catch(err){el.className='sync-preview sync-preview-warning';el.textContent='尚無法匯入：'+err.message;}
+}
+function focusHealthPaste(){
+ const area=$('fitdaysSyncText');
+ // Select old data so the user can replace it with a single native Paste action.
+ area.focus();area.select();area.scrollIntoView({block:'center',behavior:'smooth'});
+ setPasteHint('已選取文字欄位。請在欄位上點一下或長按，使用 iPhone 選單中的「貼上」；若已有舊資料，貼上時會取代它。');
+}
+async function pasteHealthClipboard(){
+ const area=$('fitdaysSyncText');
+ try{
+  if(!navigator.clipboard?.readText)throw Error('clipboard unavailable');
+  // Directly invoked by the user's click; Safari may show its own Paste authorization UI.
+  const value=await navigator.clipboard.readText();
+  if(!value.trim())throw Error('empty clipboard');
+  area.value=value;previewFitdaysPaste();
+  setPasteHint('已取得剪貼簿文字。請核對下方日期與公斤數，再決定是否匯入。');
+ }catch(err){
+  focusHealthPaste();
+  setPasteHint('iPhone 限制直接讀取剪貼簿：已選取欄位。請點一下／長按欄位，選擇「貼上」，不要再次按快速貼上。',true);
+ }
+}
 async function importFitdaysText(){
  try{
-  const str=$('fitdaysSyncText').value.trim();if(!str)throw Error('請貼上捷徑輸出的 JSON');if(str.length>1000000)throw Error('資料過長');
-  const parsed=JSON.parse(str);const arr=Array.isArray(parsed)?parsed:(Array.isArray(parsed.records)?parsed.records:[parsed]);
-  await saveFitdaysRecords(arr.map(fitdaysFromJSON));
- }catch(err){alert('FITDAYS／Apple 健康匯入失敗：'+err.message);}
+  const records=readFitdaysPaste($('fitdaysSyncText').value);
+  const saved=await saveFitdaysRecords(records);
+  if(saved){$('fitdaysSyncText').value='';previewFitdaysPaste();setPasteHint('已匯入成功，舊 JSON 已清空。下次請重新執行捷徑，貼上新的量測資料。');}
+ }catch(err){alert('FITDAYS／Apple 健康匯入失敗：'+err.message);previewFitdaysPaste();}
 }
 async function importFitdaysCsvFile(file){
  if(!file)throw Error('請選取 CSV 檔案');if(file.size>10_000_000)throw Error('CSV 檔案不能超過 10 MB');
@@ -369,7 +417,10 @@ function setupEvents(){
  $('importJson').addEventListener('change',async(e)=>{try{await importJsonFile(e.target.files[0]);}catch(err){alert('JSON 還原失敗：'+err.message);}finally{e.target.value='';}});
  $('importCsv').addEventListener('change',async(e)=>{try{await importCsvFile(e.target.files[0]);}catch(err){alert('CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
  $('importHealthText').addEventListener('click',importFitdaysText);
- $('pasteHealthClipboard').addEventListener('click',async()=>{try{const s=await navigator.clipboard.readText();$('fitdaysSyncText').value=s;toast('已從剪貼簿貼上，請確認數據再匯入');}catch(err){toast('無法直接讀取剪貼簿，請長按文字欄位選擇「貼上」');}});
+ $('pasteHealthClipboard').addEventListener('click',pasteHealthClipboard);
+ $('focusHealthPaste').addEventListener('click',focusHealthPaste);
+ $('fitdaysSyncText').addEventListener('input',previewFitdaysPaste);
+ $('clearHealthText').addEventListener('click',()=>{$('fitdaysSyncText').value='';previewFitdaysPaste();setPasteHint('已清除欄位中的文字，原本已儲存的體重紀錄不受影響。');});
  $('importFitdaysCsvBtn').addEventListener('click',()=>$('fitdaysCsvFile').click());
  $('fitdaysCsvFile').addEventListener('change',async(e)=>{try{await importFitdaysCsvFile(e.target.files[0]);}catch(err){alert('FITDAYS CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
  window.addEventListener('online',updateNetwork);window.addEventListener('offline',updateNetwork);
@@ -385,5 +436,5 @@ async function boot(){
 }
 boot();
 // Expose pure calculation helpers for local smoke tests only. No private records exposed.
-window.SlowdayMath={localDay,addDays,validDate,validMonth,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV};
+window.SlowdayMath={localDay,addDays,validDate,validMonth,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste};
 })();

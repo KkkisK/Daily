@@ -60,10 +60,14 @@
         <article class="card" id="fitdaysSyncCard">
           <div class="row-split"><h2>FITDAYS 健康資料同步</h2><span class="legend">iPhone 捷徑</span></div>
           <p class="hint">先在 FITDAYS 啟用 Apple 健康同步，再用 iPhone「捷徑」讀取健康資料。這裡可貼上捷徑輸出的 JSON，或匯入 FITDAYS 匯出的 CSV。資料只留在本機。</p>
+          <div class="sync-steps" aria-label="iPhone 同步三步驟"><span>① 執行捷徑並複製</span><span>② 貼上 JSON</span><span>③ 核對後匯入</span></div>
           <label class="field-label" for="fitdaysSyncText">捷徑 JSON（也支援多日陣列）</label>
-          <textarea class="sync-textarea" id="fitdaysSyncText" rows="3" spellcheck="false" placeholder='{"date":"2026-12-01","weightKg":58.4,"bodyFatPct":26.5}'></textarea>
-          <div class="button-pair"><button type="button" class="secondary-btn" id="pasteHealthClipboard">從剪貼簿貼上</button><button type="button" class="primary-btn" id="importHealthText">匯入健康資料</button></div>
-          <p class="hint">也可將 FITDAYS 的歷史資料用 iPhone Numbers 轉為 UTF-8 CSV 後匯入；不支援直接讀取 .xlsx。</p>
+          <textarea class="sync-textarea" id="fitdaysSyncText" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder='執行 iPhone 捷徑後，點下方「選取欄位」再貼上 JSON' aria-describedby="fitdaysPasteHint fitdaysJsonPreview"></textarea>
+          <div class="button-pair sync-buttons"><button type="button" class="secondary-btn" id="pasteHealthClipboard">嘗試快速貼上</button><button type="button" class="secondary-btn" id="focusHealthPaste">選取欄位手動貼上</button></div>
+          <p class="hint paste-hint" id="fitdaysPasteHint" role="status" aria-live="polite">iPhone 若沒有直接貼上：先點「選取欄位手動貼上」，再於文字欄位點一下／長按，選擇 iOS 的「貼上」。</p>
+          <div id="fitdaysJsonPreview" class="sync-preview" role="status" aria-live="polite">尚未貼上資料。匯入前會在這裡顯示日期、體重與是否覆蓋舊紀錄。</div>
+          <div class="button-pair"><button type="button" class="primary-btn" id="importHealthText">核對後匯入健康資料</button><button type="button" class="secondary-btn" id="clearHealthText">清除貼上內容</button></div>
+          <p class="hint">每次匯入成功後會清空貼上欄位；資料只留在本機。也可將 FITDAYS 的歷史資料用 iPhone Numbers 轉為 UTF-8 CSV 後匯入，不支援直接讀取 .xlsx。</p>
           <button type="button" class="secondary-btn full-btn" id="importFitdaysCsvBtn">匯入 FITDAYS CSV 歷史紀錄</button>
           <input type="file" id="fitdaysCsvFile" accept=".csv,text/csv" hidden>
           <p class="tiny" id="fitdaysSyncStatus">尚未匯入 FITDAYS 資料；相同日期會先詢問，再更新原本紀錄。</p>
@@ -77,7 +81,7 @@
         <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、飲食、常用食物、體重、預算與目標，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
         <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">慢慢日常 · v1.2　✿　沒有廣告，也沒有追蹤程式</div>
+        <div class="footer-note">慢慢日常 · v1.2.1　✿　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">
