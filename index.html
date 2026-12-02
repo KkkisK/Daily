@@ -6,29 +6,29 @@
   <meta name="theme-color" content="#F5F0E7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="慢慢日常">
+  <meta name="apple-mobile-web-app-title" content="KIROKU">
   <meta name="description" content="只屬於你的記帳、飲食和體重管理工具。離線可用，資料留在手機。">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="icon" href="./icon-192.png" type="image/png">
   <link rel="stylesheet" href="./styles.css">
-  <title>慢慢日常 · 我的生活小簿</title>
+  <title>KIROKU · キロク</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="app-header">
-      <div class="brand-mark" aria-hidden="true"><span>m</span><i>✳</i></div>
-      <div class="brand-copy"><span class="eyebrow">MY LITTLE EVERYDAY</span><strong>慢慢日常</strong></div>
+      <div class="brand-mark" aria-hidden="true"><span>K</span><i aria-hidden="true"></i></div>
+      <div class="brand-copy"><span class="eyebrow">キロク · PERSONAL TRACKER</span><strong>KIROKU</strong></div>
       <span class="net-status" id="netStatus">● 本機紀錄</span>
     </header>
     <main id="main" tabindex="-1">
       <section id="page-home" class="page active" aria-label="首頁">
-        <div class="welcome"><div><div class="eyebrow" id="todayLabel"></div><h1>今天也好好生活 <span class="petal">✿</span></h1><p>花費、飲食與身體，都用自己的節奏慢慢記錄。</p></div></div>
+        <div class="welcome"><div><div class="eyebrow" id="todayLabel"></div><h1>今日總覽</h1><p>記帳、飲食與身體數據，一處管理。</p></div></div>
         <div class="hero-grid">
           <article class="hero-card hero-money"><div class="mini-heading"><span>本月支出</span><span class="hero-glyph">◌</span></div><div class="hero-number" id="homeExpense">NT$ 0</div><div class="home-today-expense">今日支出 <strong id="homeTodayExpense">NT$ 0</strong></div><div class="hero-foot" id="homeBalance">本月收入 NT$ 0</div></article>
           <article class="hero-card hero-food"><div class="mini-heading"><span>今日攝取</span><span class="hero-glyph">✳</span></div><div class="hero-number"><span id="homeCalories">0</span><small>kcal</small></div><div class="hero-foot" id="homeProtein">蛋白質 0 g</div></article>
         </div><button type="button" id="homeRecurringAlert" class="home-recurring-alert" data-nav="money" hidden></button>
-        <article class="card gentle-card"><div class="row-split"><div><div class="eyebrow">BODY & BALANCE</div><h2>體重小紀錄</h2></div><button type="button" class="text-button" data-nav="weight">查看趨勢 →</button></div><div id="homeWeightSummary" class="weight-summary"></div></article>
+        <article class="card gentle-card"><div class="row-split"><div><div class="eyebrow">BODY & BALANCE</div><h2>體重紀錄</h2></div><button type="button" class="text-button" data-nav="weight">查看趨勢 →</button></div><div id="homeWeightSummary" class="weight-summary"></div></article>
         <div class="section-title"><h2>快速記一筆</h2><span>讓記錄變得簡單</span></div>
         <div class="quick-grid"><button class="quick-action" data-add="tx" data-default-type="expense"><span class="quick-icon">＄</span><strong>記支出</strong><small>今天買了什麼</small></button><button class="quick-action" data-add="meal"><span class="quick-icon">♨</span><strong>記飲食</strong><small>補充今日營養</small></button><button class="quick-action" data-add="weight"><span class="quick-icon">♡</span><strong>記體重</strong><small>留下今天數字</small></button></div>
         <div class="section-title"><h2>今日飲食</h2><button type="button" class="text-button" data-nav="food">查看全部 →</button></div>
@@ -36,15 +36,15 @@
       </section>
 
       <section id="page-money" class="page" aria-label="記帳">
-        <div class="page-head"><div><div class="eyebrow">MONEY DIARY</div><h1>我的記帳簿</h1><p>收入、支出與每月固定項目，都能好好管理。</p></div><button class="round-add" data-add="tx" aria-label="新增收支">＋</button></div>
+        <div class="page-head"><div><div class="eyebrow">MONEY DIARY</div><h1>記帳</h1><p>收入、支出與每月固定收支。</p></div><button class="round-add" data-add="tx" aria-label="新增收支">＋</button></div>
         <div class="filter-line"><label for="moneyMonth">查看月份</label><input id="moneyMonth" type="month" aria-label="記帳月份"></div>
         <div class="section-title ledger-overview-title"><h2>總覽</h2></div>
         <div class="money-overview"><div><span>本月收入</span><strong id="moneyIncome">NT$ 0</strong></div><div><span>本月支出</span><strong id="moneyExpense">NT$ 0</strong></div><div class="money-net"><span>本月結餘</span><strong id="moneyNet">NT$ 0</strong></div></div>
+        <article class="card today-ledger"><div class="row-split"><h2>今日收支</h2><span id="todayLedgerDate" class="tiny ledger-date"></span></div><div class="today-ledger-totals" id="todayLedgerTotals"></div><div class="row-split ledger-list-head"><span id="txCount" class="tiny"></span><button type="button" class="text-button" data-add="tx">新增收支 ＋</button></div><div id="txList"></div></article>
         <article class="card credit-card-section"><div class="row-split"><h2>信用卡消費</h2><button type="button" class="text-button" data-add="card">新增卡片 ＋</button></div><p class="hint">依刷卡日期統計。舊行動支付歸入信用卡，未指定銀行的紀錄可補選。</p><div id="creditCardArea"></div><p class="hint card-payment-hint">信用卡帳單繳款是償還先前消費，請勿再次記成「支出」；帳單預估依已指定卡片的刷卡日期，未指定卡片不計入各卡預估；銀行實際入帳時間、分期、退款等可能有差異。展開卡片設定及核對；月份代表結帳所在月。</p></article>
 <details class="card compact-tools v2-tools" id="installmentSection"><summary>信用卡分期付款 <span>展開 ⌄</span></summary><div class="row-split"><span class="tiny">每期確認後才入帳</span><button class="text-button" type="button" data-add="installment">新增分期 ＋</button></div><div id="installmentArea"></div></details>
         <article class="card"><h2>支出分類</h2><p class="hint cat-tip">點選分類查看所選月份的消費明細。</p><div id="categoryArea"></div><div id="categoryDetail" class="category-detail" hidden></div><details class="category-manage"><summary>管理分類 <span>新增／常用／隱藏</span></summary><div class="category-manage-controls"><label for="categoryKind" class="field-label">分類類型</label><select id="categoryKind" class="select-input"><option value="expense">支出分類</option><option value="income">收入分類</option></select><form id="categoryAddForm"><input id="newCategory" type="text" maxlength="40" placeholder="例如：演唱會" aria-label="新增分類名稱" required><button class="primary-btn" type="submit">新增 ＋</button></form><p class="hint">★ 常用分類置頂；隱藏只影響新增選單，原有紀錄及統計保留。</p><p id="categoryManageStatus" class="hint" role="status"></p><div id="categoryManageList"></div></div></details></article>
         <article class="card recurring-card" id="recurringSection"><div class="row-split"><h2>每月固定收支</h2><button type="button" class="text-button" data-add="recurring">新增固定項目 ＋</button></div><div id="recurringArea"></div></article>
-        <article class="card today-ledger"><div class="row-split"><h2>今日收支</h2><span id="todayLedgerDate" class="tiny ledger-date"></span></div><div class="today-ledger-totals" id="todayLedgerTotals"></div><div class="row-split ledger-list-head"><span id="txCount" class="tiny"></span><button type="button" class="text-button" data-add="tx">新增收支 ＋</button></div><div id="txList"></div></article>
         <article class="card daily-ledger"><div class="row-split"><h2>每日支出</h2><span id="dailyExpenseMonth" class="tiny ledger-date"></span></div><p class="hint">左右滑動查看整月，點日期展開當日收支（NT$）。</p><div id="dailyExpenseChart" class="daily-chart" aria-label="每日支出長條圖"></div><div id="dailyLedgerDetail" hidden></div></article>
         <details class="card compact-tools"><summary>每月支出比較 <span>展開 ⌄</span></summary><p id="monthlyCompareHint" class="hint"></p><div id="monthlyCompare"></div></details>
         <details class="card compact-tools"><summary>收支搜尋 <span>展開 ⌄</span></summary><div class="search-controls"><label for="searchQuery">關鍵字（名稱、分類、日期、金額等）</label><input id="searchQuery" type="search" placeholder="例如：拿鐵" autocomplete="off"><div class="search-filter-grid"><select id="searchScope" aria-label="搜尋期間"><option value="month">所選月份</option><option value="all">全部月份</option></select><select id="searchKind" aria-label="收支類型"><option value="">全部收支</option><option value="expense">支出</option><option value="income">收入</option></select></div><select id="searchCard" aria-label="信用卡篩選"></select></div><p id="searchCount" class="hint"></p><div id="searchResults"></div><button type="button" id="searchMore" class="secondary-btn" hidden>顯示更多</button></details>
@@ -53,7 +53,7 @@
       </section>
 
       <section id="page-food" class="page" aria-label="飲食">
-        <div class="page-head"><div><div class="eyebrow">FOOD DIARY</div><h1>好好吃飯</h1><p>關心熱量，也關心營養。</p></div><button class="round-add" data-add="meal" aria-label="新增飲食">＋</button></div>
+        <div class="page-head"><div><div class="eyebrow">FOOD DIARY</div><h1>飲食紀錄</h1><p>每日飲食與營養紀錄。</p></div><button class="round-add" data-add="meal" aria-label="新增飲食">＋</button></div>
         <div class="filter-line"><label for="foodDay">紀錄日期</label><input id="foodDay" type="date" aria-label="飲食日期"></div>
         <div class="food-metrics"><article><span>當日熱量</span><div><strong id="foodCalories">0</strong><small>kcal</small></div></article><article><span>蛋白質</span><div><strong id="foodProtein">0</strong><small>g</small></div></article><article><span>紀錄餐數</span><div><strong id="foodCount">0</strong><small>筆</small></div></article></div>
 
@@ -128,7 +128,7 @@
         <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、信用卡、帳單核對與每張卡的關聯、固定收支規則與月份狀態、飲食、常用食物、自家料理食譜、分期、身體組成、預算、目標與自訂分類設定，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option><option value="recurring">固定收支規則</option><option value="recurringHistory">固定月份處理狀態</option><option value="cards">信用卡設定</option><option value="billChecks">信用卡帳單核對</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
         <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">慢慢日常 · v2.1　✿　沒有廣告，也沒有追蹤程式</div>
+        <div class="footer-note">KIROKU · v2.1.1　·　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">

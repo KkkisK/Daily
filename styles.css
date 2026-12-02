@@ -142,3 +142,6 @@
 
 /* v2.1: monochrome navigation and cooking library */
 .tab-icon{display:grid;place-items:center;width:26px;height:26px}.tab-icon svg{display:block;width:24px;height:24px;color:inherit}.recipe-card{align-items:flex-start}.recipe-card>div:first-child{min-width:0;overflow-wrap:anywhere}.recipe-card>div:last-child{flex:none;display:flex;flex-direction:column;align-items:flex-end}.recipe-info{margin-top:8px;color:var(--muted);font-size:12px}.recipe-info p{white-space:pre-wrap;margin:8px 0;overflow-wrap:anywhere}.recipe-info summary{cursor:pointer;font-weight:650}#recipeLibrary,#copyMealArea{margin-top:10px}#recipeAIPrompt,#recipeAIText{font-size:16px;min-height:90px;resize:vertical}#recipeAIPreview{white-space:pre-wrap;margin:12px 0}.select-input[type=search]{font-size:16px}#page-recipes .page-head{align-items:center}
+
+/* KIROKU brand refresh — same cream and sage palette. */
+.brand-mark{background:#e3e8d9;color:#596e57;font-family:system-ui,-apple-system,sans-serif;font-size:26px;font-weight:750;font-style:normal;letter-spacing:-2px;padding-right:3px}.brand-mark i{width:5px;height:5px;border-radius:50%;background:#cba580;top:8px;right:7px}.brand-copy strong{letter-spacing:2px}

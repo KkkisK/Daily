@@ -1,4 +1,4 @@
-/* 慢慢日常 — offline-first personal PWA. No analytics, network API or external libraries. */
+/* KIROKU — offline-first personal PWA. No analytics, network API or external libraries. */
 (function(){
 'use strict';
 const $=(id)=>document.getElementById(id);
@@ -476,14 +476,14 @@ async function downloadFile(name,body,type){
 }
 async function backupJson(){try{
  const payload={app:'slowday',version:1,exportedAt:recentTime(),data:{}};for(const s of STORE_NAMES)payload.data[s]=state[s];
- await downloadFile(`慢慢日常_完整備份_${localDay()}.json`,JSON.stringify(payload,null,2),'application/json;charset=utf-8');
+ await downloadFile(`KIROKU_完整備份_${localDay()}.json`,JSON.stringify(payload,null,2),'application/json;charset=utf-8');
  await saveSettings({lastBackupAt:recentTime()});toast('JSON 備份已建立，請確認已存入「檔案」');
  }catch(err){toast(err.name==='AbortError'?'已取消分享，未完成備份':'備份失敗：'+err.message);}}
 async function exportCsv(){try{
  const type=$('csvType').value;if(!CSV_COLS[type])throw Error('資料種類不正確');
  const rows=state[type].map(r=>Object.fromEntries(CSV_COLS[type].map(k=>[k,k==='amountTWD'?String(r.amountCents/100):r[k]??''])));
  const csv='\ufeff'+CSV_COLS[type].join(',')+'\r\n'+rows.map(row=>CSV_COLS[type].map(key=>csvValue(row[key])).join(',')).join('\r\n')+'\r\n';
- await downloadFile(`慢慢日常_${DATASETS[type]}_${localDay()}.csv`,csv,'text/csv;charset=utf-8');toast(`已匯出 ${DATASETS[type]} CSV（${rows.length} 筆）`);
+ await downloadFile(`KIROKU_${DATASETS[type]}_${localDay()}.csv`,csv,'text/csv;charset=utf-8');toast(`已匯出 ${DATASETS[type]} CSV（${rows.length} 筆）`);
  }catch(err){toast(err.name==='AbortError'?'已取消分享，未完成匯出':'CSV 匯出失敗：'+err.message);}}
 function parseCSV(src){
  let s=String(src).replace(/^\ufeff/,'');const rows=[];let row=[],cell='',quotes=false;
@@ -561,7 +561,7 @@ function validateRecord(store,r,fromCSV=false){
 function checkUniqueWeights(items){const days=new Set();for(const w of items){if(days.has(w.date))throw Error(`體重日期 ${w.date} 出現重複，請保留每天一筆`);days.add(w.date);}}
 async function importJsonFile(file){
  if(!file||file.size>10_000_000)throw Error('檔案過大或無法讀取（上限 10 MB）');
- const payload=JSON.parse(await file.text());if(payload.app!=='slowday'||payload.version!==1||!payload.data)throw Error('這不是慢慢日常 v1 的 JSON 備份');
+ const payload=JSON.parse(await file.text());if(payload.app!=='slowday'||payload.version!==1||!payload.data)throw Error('這不是 KIROKU／慢慢日常的相容 JSON 備份');
  const clean={};for(const s of STORE_NAMES){if((payload.data[s]===undefined&&(s==='recurring'||s==='recurringHistory'||s==='cards'||s==='billChecks'||s==='installments'||s==='recipes'))){clean[s]=[];continue;}if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
  checkUniqueWeights(clean.weights);
  const counts=STORE_NAMES.filter(s=>s!=='settings').map(s=>`${DATASETS[s]} ${clean[s].length} 筆`).join('、');
