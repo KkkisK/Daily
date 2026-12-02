@@ -1,8 +1,8 @@
 /* IndexedDB only: no cloud sync or network calls. */
 (function(){
 'use strict';
-const DB_NAME='slowday-personal-v1', VERSION=4;
-const STORES=['transactions','meals','favorites','weights','budgets','settings','recurring','recurringHistory','cards','billChecks'];
+const DB_NAME='slowday-personal-v1', VERSION=5;
+const STORES=['transactions','meals','favorites','weights','budgets','settings','recurring','recurringHistory','cards','billChecks','installments','recipes'];
 let connection;
 function open(){
  if(connection)return Promise.resolve(connection);
@@ -39,5 +39,7 @@ async function settleRecurring(rule,month,transaction=null){
   t.onerror=()=>reject(t.error||new Error('固定收支儲存失敗'));
  });
 }
-window.SlowDB={STORES,open,all,put,del,replaceAll,bulkPut,settleRecurring};
+async function putMany(entries){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction([...new Set(entries.map(e=>e[0]))],'readwrite');for(const [s,r] of entries)t.objectStore(s).put(r);t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error('整批存檔已取消'));t.onerror=()=>reject(t.error||Error('整批存檔失敗'));});}
+async function postInstallment(plan,index,record){const db=await open();return new Promise((resolve,reject)=>{const t=db.transaction(['transactions','installments'],'readwrite');const ps=t.objectStore('installments'),ts=t.objectStore('transactions');let reason='';const p=ps.get(plan.id);p.onsuccess=()=>{if(!p.result){reason='分期計畫不存在';t.abort();return;}const q=ts.get(record.id);q.onsuccess=()=>{if(q.result){reason='本期已入帳';t.abort();return;}ts.add(record);ps.put({...p.result,posted:[...new Set([...(p.result.posted||[]),index])]});};};t.oncomplete=resolve;t.onabort=()=>reject(Error(reason||t.error?.message||'分期入帳失敗'));t.onerror=()=>reject(t.error||Error('分期入帳失敗'));});}
+window.SlowDB={STORES,open,all,put,del,replaceAll,bulkPut,settleRecurring,putMany,postInstallment};
 })();
