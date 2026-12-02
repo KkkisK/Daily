@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const $=(id)=>document.getElementById(id);
-const CATEGORIES={expense:['餐飲','飲料','購物','交通','日常','娛樂','醫療','住房','水電瓦斯','訂閱會員','保險','貸款','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
+const CATEGORIES={expense:['餐飲','飲料','購物','服飾配件','美妝保養','醫美','交通','旅行住宿','日常','生活用品','3C家電','娛樂','收藏嗜好','運動健身','醫療','寵物','住房','水電瓦斯','通訊網路','訂閱會員','保險','貸款','教育學習','送禮人情','稅金規費','手續費','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
 const PAYMENT_METHODS=['現金','信用卡','轉帳','其他'];
 const SLOTS=['早餐','午餐','晚餐','點心','其他'];
 const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算',recurring:'固定收支規則',recurringHistory:'固定月份狀態',cards:'信用卡',billChecks:'信用卡帳單核對'};
@@ -11,6 +11,7 @@ const STORE_NAMES=window.SlowDB.STORES;
 const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],recurring:[],recurringHistory:[],cards:[],billChecks:[],page:'home',month:'',day:'',editor:null};
 let activeBodyMetric='weight',activeBodyPeriod=30;
 let selectedLedgerDay='',ledgerChartMonth='',searchLimit=30;
+let selectedCategory='',categoryMonth='',categoryKind='expense',categoryBusy=false;
 const esc=(v)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const pad=(n)=>String(n).padStart(2,'0');
 const localDay=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -38,6 +39,51 @@ function byDateDesc(a,b){return b.date.localeCompare(a.date)||(b.createdAt||'').
 async function refresh(){for(const s of STORE_NAMES)state[s]=await SlowDB.all(s);renderAll();}
 function currentSettings(){return state.settings.find(x=>x.id==='main')||{id:'main',targetKg:null,lastBackupAt:null};}
 async function saveSettings(patch){await SlowDB.put('settings',{...currentSettings(),...patch,id:'main'});await refresh();}
+// Category preferences live in the existing settings store and are included in full JSON backups.
+function validCategoryName(v){return typeof v==='string'&&v===v.trim()&&v.length>0&&v.length<=40&&v!=='全部'&&!/[\x00-\x1f\x7f]/.test(v);}
+function cleanCategoryPrefs(raw){const out={};for(const kind of ['expense','income']){const src=raw?.[kind];out[kind]={};for(const k of ['custom','pinned','hidden'])out[kind][k]=Array.isArray(src?.[k])?[...new Set(src[k].filter(validCategoryName))].slice(0,500):[];}return out;}
+function categoryPrefs(){return cleanCategoryPrefs(currentSettings().categoryPrefs);}
+function allCategories(kind,prefs=categoryPrefs()){
+ if(!['expense','income'].includes(kind))return [];
+ const historical=[...state.transactions,...state.recurring].filter(r=>r.type===kind).map(r=>r.category);
+ if(kind==='expense')historical.push(...state.budgets.map(r=>r.category));
+ return [...new Set([...CATEGORIES[kind],...prefs[kind].custom,...historical.filter(validCategoryName)])];
+}
+function categoryOptions(kind,selected='',prefs=categoryPrefs()){
+ const all=allCategories(kind,prefs),p=prefs[kind],visible=all.filter(x=>!p.hidden.includes(x));
+ const ordered=[...p.pinned.filter(x=>visible.includes(x)),...visible.filter(x=>!p.pinned.includes(x))];
+ if(!ordered.length&&all.length)ordered.push(all[0]);
+ if(validCategoryName(selected)&&!ordered.includes(selected)&&all.includes(selected))ordered.push(selected);
+ return ordered;
+}
+function categorySums(tx){const totals=new Map();for(const r of tx)if(r.type==='expense')totals.set(r.category,(totals.get(r.category)||0)+r.amountCents);return [...totals].map(([category,total])=>({category,total})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);}
+function renderCategoryManager(){
+ const prefs=categoryPrefs(),p=prefs[categoryKind],all=allCategories(categoryKind,prefs);
+ const ordered=[...p.pinned.filter(x=>all.includes(x)&&!p.hidden.includes(x)),...all.filter(x=>!p.pinned.includes(x)||p.hidden.includes(x))];
+ $('categoryKind').value=categoryKind;
+ $('categoryManageList').innerHTML=ordered.map(name=>{const hidden=p.hidden.includes(name),pinned=p.pinned.includes(name)&&!hidden;return `<div class="cat-manage-row"><div class="cat-manage-label"><strong>${esc(name)}</strong>${hidden?'<span>已隱藏</span>':pinned?'<span>常用</span>':''}</div><button type="button" class="cat-action ${pinned?'is-pinned':''}" data-cat-op="pin" data-cat-name="${esc(name)}" aria-pressed="${pinned}" ${hidden?'disabled':''}>${pinned?'★ 取消':'☆ 常用'}</button><button type="button" class="cat-action" data-cat-op="hide" data-cat-name="${esc(name)}">${hidden?'顯示':'隱藏'}</button></div>`;}).join('');
+}
+async function changeCategory(op,name){
+ if(categoryBusy)return;categoryBusy=true;
+ try{const kind=categoryKind,prefs=categoryPrefs(),p=prefs[kind],all=allCategories(kind,prefs);name=String(name??'').trim();
+ if(op==='add'){if(!validCategoryName(name))throw Error('請輸入 1～40 字的分類名稱，不可使用「全部」');if(all.includes(name))throw Error('已有同名分類，請直接使用或恢復顯示');if(p.custom.length>=500)throw Error('自訂分類已達上限');p.custom.push(name);}
+ else if(!all.includes(name))throw Error('找不到分類');
+ else if(op==='pin'){if(p.hidden.includes(name))throw Error('請先恢復顯示');p.pinned=p.pinned.includes(name)?p.pinned.filter(x=>x!==name):[...p.pinned,name];}
+ else if(op==='hide'){if(p.hidden.includes(name))p.hidden=p.hidden.filter(x=>x!==name);else{if(all.filter(x=>!p.hidden.includes(x)).length<=1)throw Error('至少保留一個可用分類');p.hidden.push(name);p.pinned=p.pinned.filter(x=>x!==name);}}
+ else return;
+ await saveSettings({categoryPrefs:prefs});if(op==='add')$('newCategory').value='';$('categoryManageStatus').textContent='已更新分類設定';toast('已更新分類設定 ✓');
+ }catch(err){$('categoryManageStatus').textContent=err.message;toast(err.message);}finally{categoryBusy=false;}
+}
+function renderCategoryBreakdown(tx){
+ if(categoryMonth!==state.month){selectedCategory='';categoryMonth=state.month;}
+ const expense=sumCents(tx.filter(t=>t.type==='expense')),sums=categorySums(tx);
+ if(!sums.some(x=>x.category===selectedCategory))selectedCategory='';
+ $('categoryArea').innerHTML=sums.length?sums.map(x=>`<button type="button" class="category-row category-click ${x.category===selectedCategory?'selected':''}" data-category-detail="${esc(x.category)}" aria-expanded="${x.category===selectedCategory}"><span class="category-name">${esc(x.category)}</span><span class="category-meter"><span style="width:${Math.round(100*x.total/expense)}%"></span></span><span class="category-amount">${fmtMoney(x.total)}</span><span aria-hidden="true" class="cat-chevron">${x.category===selectedCategory?'⌃':'›'}</span></button>`).join(''):empty('本月還沒有支出，可以從第一筆開始。');
+ const detail=$('categoryDetail');detail.hidden=!selectedCategory;
+ if(!selectedCategory){detail.innerHTML='';return;}
+ const rows=tx.filter(t=>t.type==='expense'&&t.category===selectedCategory).sort(byDateDesc);
+ detail.innerHTML=`<div class="row-split cat-detail-head"><strong>${esc(selectedCategory)} · ${esc(state.month)}</strong><button type="button" class="text-button" data-close-category>收合 ×</button></div><p class="hint">${rows.length} 筆 · ${fmtMoney(sumCents(rows))}</p>${rows.map(r=>itemHTML(r,'tx')).join('')}`;
+}
 function sumCents(records){return records.reduce((n,r)=>n+r.amountCents,0);}
 function monthsTx(month){return state.transactions.filter(t=>t.date.slice(0,7)===month);}
 const CARD_BANKS=['中信','聯邦','玉山','國泰','其他'];
@@ -220,8 +266,7 @@ function renderMoney(){
  if(more.length){out+='<div class="budget-extra">';for(const b of more){const spent=sumCents(tx.filter(t=>t.type==='expense'&&t.category===b.category));out+=`<div class="progress-row"><span>${esc(b.category)}：${fmtMoney(spent)}／${fmtMoney(b.amountCents)}</span><button class="text-button" data-edit="budget:${esc(b.id)}" aria-label="編輯預算">修改</button></div><div class="progress-track"><div class="progress-fill ${spent>b.amountCents?'over':''}" style="width:${Math.min(100,spent/b.amountCents*100)}%"></div></div>`;}out+='</div>';}
  if(budget)out+=`<div class="budget-extra"><button data-edit="budget:${esc(budget.id)}">修改總預算</button></div>`;
  $('budgetArea').innerHTML=out;
- const sums=CATEGORIES.expense.map(category=>({category,total:sumCents(tx.filter(t=>t.type==='expense'&&t.category===category))})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total);
- $('categoryArea').innerHTML=sums.length?sums.map(x=>`<div class="category-row"><span class="category-name">${esc(x.category)}</span><div class="category-meter"><div style="width:${Math.round(100*x.total/expense)}%"></div></div><span class="category-amount">${fmtMoney(x.total)}</span></div>`).join(''):empty('本月還沒有支出，可以從第一筆開始。');
+ renderCategoryBreakdown(tx);renderCategoryManager();
  renderLedgerDays(tx);
  renderRecurring();renderCards();renderMonthlyCompare();renderTxSearch();
 }
@@ -322,7 +367,7 @@ function openEditor(type,id=null,extra={}){
  let html='';
  if(type==='tx'){
   const direction=record?.type||extra.defaultType||'expense';
-  html=`<div class="type-chooser"><label><input type="radio" name="type" value="expense" ${direction==='expense'?'checked':''}>支出</label><label><input type="radio" name="type" value="income" ${direction==='income'?'checked':''}>收入</label></div><div class="form-grid">${field('日期','date','date',record?.date||localDay(),'required',true)}${field('項目名稱','title','text',record?.title||'','required maxlength="80" placeholder="例如：午餐"',true)}${field('金額（NT$）','amount','number',record?String(record.amountCents/100):'','required step="0.01" min="0.01" inputmode="decimal"')}${selectField('分類','category',CATEGORIES[direction],record?.category||CATEGORIES[direction][0])}${selectField('付款方式','method',PAYMENT_METHODS,editorMethod(record,'現金'),true)}${cardField(record,direction)}${noteField('備註（選填）','note',record?.note||'')}</div>`;
+  html=`<div class="type-chooser"><label><input type="radio" name="type" value="expense" ${direction==='expense'?'checked':''}>支出</label><label><input type="radio" name="type" value="income" ${direction==='income'?'checked':''}>收入</label></div><div class="form-grid">${field('日期','date','date',record?.date||localDay(),'required',true)}${field('項目名稱','title','text',record?.title||'','required maxlength="80" placeholder="例如：午餐"',true)}${field('金額（NT$）','amount','number',record?String(record.amountCents/100):'','required step="0.01" min="0.01" inputmode="decimal"')}${selectField('分類','category',categoryOptions(direction,record?.category),record?.category||categoryOptions(direction)[0])}${selectField('付款方式','method',PAYMENT_METHODS,editorMethod(record,'現金'),true)}${cardField(record,direction)}${noteField('備註（選填）','note',record?.note||'')}</div>`;
  }else if(type==='meal'||type==='favorite'){
   html=`<div class="form-grid">${type==='meal'?field('日期','date','date',record?.date||state.day,'required',true)+selectField('餐別','slot',SLOTS,record?.slot||'午餐',true):''}${field('食物名稱','name','text',record?.name||'','required maxlength="80" placeholder="例如：拿鐵咖啡"',true)}${field('份量','portion','text',record?.portion||'','maxlength="80" placeholder="例如：中杯 1 杯"',true)}${field('熱量（kcal）','calories','number',record?.calories??'','required min="0" max="20000" step="0.01" inputmode="decimal"')}${field('蛋白質（g）','proteinG','number',record?.proteinG??'','required min="0" max="2000" step="0.01" inputmode="decimal"')}</div>`;
   if(type==='meal'&&!editing)html+=`<label class="check-row"><input type="checkbox" name="saveFavorite"> 同時存入常用食物，方便下次快速記錄</label>`;
@@ -330,10 +375,10 @@ function openEditor(type,id=null,extra={}){
   html=`<div class="form-grid">${field('日期','date','date',record?.date||localDay(),'required',true)}${field('體重（kg）','kg','number',record?.kg??'','required min="1" max="500" step="0.01" inputmode="decimal"',true)}${field('體脂率（%，選填）','bodyFatPct','number',record?.bodyFatPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('BMI（選填）','bmi','number',record?.bmi??'','min="0" max="100" step="0.01" inputmode="decimal"')}${field('淨體重（kg，選填，非肌肉量）','leanBodyMassKg','number',record?.leanBodyMassKg??'','min="0" max="500" step="0.01" inputmode="decimal"')}${field('肌肉量（kg，選填）','muscleKg','number',record?.muscleKg??'','min="0" max="300" step="0.01" inputmode="decimal"')}${field('體水分（%，選填）','waterPct','number',record?.waterPct??'','min="0" max="100" step="0.01" inputmode="decimal"')}</div>`;
  }else if(type==='budget'){
   const current=record?.month||state.month;
-  html=`<div class="form-grid">${field('預算月份','month','month',current,'required',true)}${selectField('預算分類','category',['全部',...CATEGORIES.expense],record?.category||'全部',true)}${field('預算金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"',true)}</div>`;
+  html=`<div class="form-grid">${field('預算月份','month','month',current,'required',true)}${selectField('預算分類','category',['全部',...categoryOptions('expense',record?.category)],record?.category||'全部',true)}${field('預算金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"',true)}</div>`;
  }else if(type==='recurring'){
   const direction=record?.type||extra.defaultType||'expense';
-  html=`<div class="type-chooser"><label><input type="radio" name="type" value="expense" ${direction==='expense'?'checked':''}>固定扣款</label><label><input type="radio" name="type" value="income" ${direction==='income'?'checked':''}>固定收入</label></div><div class="form-grid">${field('項目名稱','title','text',record?.title||'','required maxlength="80" placeholder="例如：薪資、房租、影音訂閱"',true)}${field('每月金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"')}${selectField('分類','category',CATEGORIES[direction],record?.category||CATEGORIES[direction][0])}${field('每月幾號','day','number',record?.day??1,'required min="1" max="31" step="1" inputmode="numeric"')}${field('開始月份','startMonth','month',record?.startMonth||state.month,'required')}${field('結束月份（選填）','endMonth','month',record?.endMonth||'','')}${selectField('付款／入帳方式','method',PAYMENT_METHODS,editorMethod(record,'轉帳'),true)}${cardField(record,direction)}${selectField('到期處理方式','mode',['手動確認','到期自動入帳'],record?.mode==='auto'?'到期自動入帳':'手動確認',true)}${noteField('備註（選填）','note',record?.note||'')}</div><label class="check-row"><input type="checkbox" name="enabled" ${record?.enabled===false?'':'checked'}> 啟用這項固定收支</label><p class="hint">29～31 日遇到短月份會自動改為月底；自動入帳只在開啟 App 時執行，不代表銀行實際扣款或薪資入帳。已產生的歷史紀錄不會隨規則修改而變動。</p>`;
+  html=`<div class="type-chooser"><label><input type="radio" name="type" value="expense" ${direction==='expense'?'checked':''}>固定扣款</label><label><input type="radio" name="type" value="income" ${direction==='income'?'checked':''}>固定收入</label></div><div class="form-grid">${field('項目名稱','title','text',record?.title||'','required maxlength="80" placeholder="例如：薪資、房租、影音訂閱"',true)}${field('每月金額（NT$）','amount','number',record?String(record.amountCents/100):'','required min="0.01" step="0.01" inputmode="decimal"')}${selectField('分類','category',categoryOptions(direction,record?.category),record?.category||categoryOptions(direction)[0])}${field('每月幾號','day','number',record?.day??1,'required min="1" max="31" step="1" inputmode="numeric"')}${field('開始月份','startMonth','month',record?.startMonth||state.month,'required')}${field('結束月份（選填）','endMonth','month',record?.endMonth||'','')}${selectField('付款／入帳方式','method',PAYMENT_METHODS,editorMethod(record,'轉帳'),true)}${cardField(record,direction)}${selectField('到期處理方式','mode',['手動確認','到期自動入帳'],record?.mode==='auto'?'到期自動入帳':'手動確認',true)}${noteField('備註（選填）','note',record?.note||'')}</div><label class="check-row"><input type="checkbox" name="enabled" ${record?.enabled===false?'':'checked'}> 啟用這項固定收支</label><p class="hint">29～31 日遇到短月份會自動改為月底；自動入帳只在開啟 App 時執行，不代表銀行實際扣款或薪資入帳。已產生的歷史紀錄不會隨規則修改而變動。</p>`;
  }else if(type==='card'){
   html=`<div class="form-grid">${selectField('發卡銀行','bank',CARD_BANKS,record?.bank||'中信',true)}${field('卡片名稱（可自訂）','name','text',record?.name||'','required maxlength="50" placeholder="例如：中信 LINE Pay 卡"',true)}${field('末四碼（選填）','last4','text',record?.last4||'','inputmode="numeric" maxlength="4" placeholder="僅輸入末四碼"',true)}${field('每月結帳日（選填）','closeDay','number',record?.closeDay??'','min="1" max="31" step="1" inputmode="numeric"')}${field('每月繳款日（選填）','dueDay','number',record?.dueDay??'','min="1" max="31" step="1" inputmode="numeric"')}</div><p class="hint">依銀行帳單自行設定。短月份取月底；繳款日若不晚於結帳日則推到下月。已保存核對的期間不隨卡片設定改動。</p><label class="check-row"><input type="checkbox" name="enabled" ${record?.enabled===false?'':'checked'}> 啟用這張卡片</label><p class="hint">只儲存卡片暱稱及選填末四碼，請不要輸入完整卡號、有效期限或安全碼。歷史消費保留原本卡片連結。</p>`;
  }else if(type==='target'){
@@ -362,9 +407,9 @@ async function saveEditor(e){
  try{
   let store,record;
   if(type==='tx'){
-   store='transactions';const direction=getF(form,'type');if(!CATEGORIES[direction])throw Error('收入與支出類型無效');
+   store='transactions';const direction=getF(form,'type');if(!['expense','income'].includes(direction))throw Error('收入與支出類型無效');
    record={id:oldId||idNew(),date:getF(form,'date'),type:direction,category:getF(form,'category'),title:truncate(getF(form,'title'),80),amountCents:moneyParse(getF(form,'amount')),method:getF(form,'method'),cardId:direction==='expense'&&getF(form,'method')==='信用卡'?getF(form,'cardId'):'',note:truncate(getF(form,'note')),createdAt:now,...(oldId?((state.transactions.find(x=>x.id===oldId)?.recurringId)?{recurringId:state.transactions.find(x=>x.id===oldId).recurringId,recurringMonth:state.transactions.find(x=>x.id===oldId).recurringMonth}:{}) : {})};
-   if(!validDate(record.date)||!record.title||!CATEGORIES[direction].includes(record.category))throw Error('請確認日期、名稱及分類');
+   if(!validDate(record.date)||!record.title||!categoryOptions(direction,state[store].find(x=>x.id===oldId&&x.type===direction)?.category).includes(record.category))throw Error('請確認日期、名稱及分類');
    if(!validCardId(record.cardId))throw Error('選擇的信用卡不存在');
    if(record.type==='expense'&&record.method==='信用卡'&&!record.cardId&&!oldId)throw Error('請先選擇這筆消費使用的信用卡');
   }else if(type==='meal'||type==='favorite'){
@@ -377,17 +422,17 @@ async function saveEditor(e){
    if(state.weights.some(w=>w.date===record.date&&w.id!==oldId))throw Error('這一天已有體重紀錄，請編輯原紀錄');
   }else if(type==='budget'){
    store='budgets';const month=getF(form,'month'),category=getF(form,'category');
-   if(!validMonth(month)||!['全部',...CATEGORIES.expense].includes(category))throw Error('預算月份或分類錯誤');
+   if(!validMonth(month)||!['全部',...categoryOptions('expense',state.budgets.find(x=>x.id===oldId)?.category)].includes(category))throw Error('預算月份或分類錯誤');
    record={id:`${month}|${category}`,month,category,amountCents:moneyParse(getF(form,'amount'))};
    if(oldId&&oldId!==record.id&&state.budgets.some(b=>b.id===record.id))throw Error('新的月份與分類已有預算，請編輯現有預算');
   }else if(type==='recurring'){
    store='recurring';const direction=getF(form,'type'),month=getF(form,'startMonth'),end=getF(form,'endMonth'),day=Number(getF(form,'day'));
-   if(!CATEGORIES[direction])throw Error('收支類型錯誤');
+   if(!['expense','income'].includes(direction))throw Error('收支類型錯誤');
    if(!validMonth(month)||(end&&(!validMonth(end)||end<month)))throw Error('請確認開始／結束月份');
    if(!Number.isInteger(day)||day<1||day>31)throw Error('每月日期須為 1～31');
    const mode=getF(form,'mode')==='到期自動入帳'?'auto':'confirm';
    record={id:oldId||idNew(),type:direction,category:getF(form,'category'),title:truncate(getF(form,'title'),80),amountCents:moneyParse(getF(form,'amount')),day,startMonth:month,endMonth:end||'',method:getF(form,'method'),cardId:direction==='expense'&&getF(form,'method')==='信用卡'?getF(form,'cardId'):'',note:truncate(getF(form,'note')),mode,enabled:checked(form,'enabled'),createdAt:state.recurring.find(x=>x.id===oldId)?.createdAt||now};
-   if(!record.title||!CATEGORIES[direction].includes(record.category))throw Error('名稱或分類不正確');
+   if(!record.title||!categoryOptions(direction,state[store].find(x=>x.id===oldId&&x.type===direction)?.category).includes(record.category))throw Error('名稱或分類不正確');
    if(!validCardId(record.cardId))throw Error('選擇的信用卡不存在');
    if(direction==='expense'&&record.method==='信用卡'&&!record.cardId&&!oldId)throw Error('固定信用卡扣款需指定一張卡片');
   }else if(type==='card'){
@@ -451,8 +496,8 @@ function validateRecord(store,r,fromCSV=false){
  const id=truncate(r.id,store==='billChecks'?136:128);if(!id)throw Error('紀錄 ID 不得空白');
  const createdAt=truncate(r.createdAt||recentTime(),40);const tm={id,createdAt};
  if(store==='transactions'){
-  const type=r.type;if(!CATEGORIES[type])throw Error('收支類型不正確');const category=csvText(r.category);
-  if(!validDate(r.date)||!CATEGORIES[type].includes(category))throw Error('收支日期或分類不正確');
+  const type=r.type;if(!['expense','income'].includes(type))throw Error('收支類型不正確');const category=fromCSV?csvText(r.category):r.category;
+  if(!validDate(r.date)||!validCategoryName(category))throw Error('收支日期或分類不正確');
   const title=truncate(csvText(r.title),80);if(!title)throw Error('收支項目名稱不得為空白');
   const amountCents=fromCSV?moneyParse(r.amountTWD):Number(r.amountCents);
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('收支金額無效');
@@ -468,15 +513,16 @@ function validateRecord(store,r,fromCSV=false){
   if(!validDate(r.date))throw Error('體重日期格式不正確');const weight={...tm,date:r.date,kg:asNum(r.kg,1,500)};for(const [name,max] of Object.entries({bodyFatPct:100,bmi:100,leanBodyMassKg:500,muscleKg:300,waterPct:100})){if(r[name]!==undefined&&r[name]!==null&&r[name]!=='')weight[name]=asNum(r[name],0,max);}return weight;
  }
  if(store==='budgets'){
-  if(!validMonth(r.month)||!['全部',...CATEGORIES.expense].includes(r.category))throw Error('預算月份或分類無效');
+  const category=fromCSV?csvText(r.category):r.category;
+  if(!validMonth(r.month)||!(category==='全部'||validCategoryName(category)))throw Error('預算月份或分類無效');
   const amountCents=fromCSV?moneyParse(r.amountTWD):Number(r.amountCents);
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('預算金額無效');
-  return {id:`${r.month}|${r.category}`,month:r.month,category:r.category,amountCents};
+  return {id:`${r.month}|${category}`,month:r.month,category,amountCents};
  }
  if(store==='recurring'){
-  const type=r.type,category=csvText(r.category),day=Number(r.day),startMonth=r.startMonth,endMonth=r.endMonth||'';
+  const type=r.type,category=fromCSV?csvText(r.category):r.category,day=Number(r.day),startMonth=r.startMonth,endMonth=r.endMonth||'';
   const amountCents=fromCSV?moneyParse(r.amountTWD):Number(r.amountCents);
-  if(!CATEGORIES[type]||!CATEGORIES[type].includes(category))throw Error('固定收支分類無效');
+  if(!['expense','income'].includes(type)||!validCategoryName(category))throw Error('固定收支分類無效');
   if(!validMonth(startMonth)||(endMonth&&(!validMonth(endMonth)||endMonth<startMonth)))throw Error('固定收支月份無效');
   if(!Number.isInteger(day)||day<1||day>31)throw Error('固定收支日期須為 1～31');
   if(!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents>99999999999)throw Error('固定收支金額錯誤');
@@ -500,7 +546,7 @@ function validateRecord(store,r,fromCSV=false){
  if(store==='settings'){
   if(id!=='main')throw Error('設定資料 ID 錯誤');const kg=r.targetKg===null||r.targetKg===''||r.targetKg===undefined?null:asNum(r.targetKg,1,500);
   const at=r.lastBackupAt===null||r.lastBackupAt===undefined?null:truncate(r.lastBackupAt,40);
-  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true};
+  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs)};
  }
  throw Error('不支援的資料種類');
 }
@@ -796,6 +842,9 @@ async function importFitdaysCsvFile(file){
 function setupEvents(){
  document.addEventListener('click',(e)=>{
   const btn=e.target.closest('button');if(!btn)return;
+  if(btn.dataset.catOp){changeCategory(btn.dataset.catOp,btn.dataset.catName);return;}
+  if(btn.dataset.categoryDetail){selectedCategory=selectedCategory===btn.dataset.categoryDetail?'':btn.dataset.categoryDetail;renderCategoryBreakdown(monthsTx(state.month));return;}
+  if(btn.hasAttribute('data-close-category')){selectedCategory='';renderCategoryBreakdown(monthsTx(state.month));return;}
   if(btn.dataset.billCard){openBillEditor(btn.dataset.billCard,btn.dataset.billMonth);return;}
   if(btn.dataset.billDelete){if(confirm('清除這筆帳單核對？原本消費不受影響。'))SlowDB.del('billChecks',btn.dataset.billDelete).then(refresh).catch(err=>toast(err.message));return;}
   if(btn.dataset.nav){navTo(btn.dataset.nav);return;}
@@ -809,6 +858,8 @@ function setupEvents(){
   if(btn.dataset.quickfav){quickFavorite(btn.dataset.quickfav);return;}
   if(btn.hasAttribute('data-close')){closeEditor();return;}
  });
+ $('categoryKind').addEventListener('change',e=>{categoryKind=e.target.value;$('categoryManageStatus').textContent='';renderCategoryManager();});
+ $('categoryAddForm').addEventListener('submit',e=>{e.preventDefault();changeCategory('add',$('newCategory').value);});
  $('entryForm').addEventListener('submit',saveEditor);
  $('editExistingWeight').addEventListener('click',()=>{
   const id=$('editExistingWeight').dataset.existingId;
@@ -820,7 +871,7 @@ function setupEvents(){
  $('moneyMonth').addEventListener('change',e=>{if(validMonth(e.target.value)){state.month=e.target.value;renderMoney();}else toast('月份格式不正確');});
  $('foodDay').addEventListener('change',e=>{if(validDate(e.target.value)){state.day=e.target.value;renderFood();updateAITarget();}else toast('日期格式不正確');});
  $('entryForm').addEventListener('change',e=>{if(e.target.name==='type'&&['tx','recurring'].includes(state.editor?.type)){
-  const prev=$('f-category')?.value;const cats=CATEGORIES[e.target.value];$('f-category').innerHTML=optionList(cats,cats.includes(prev)?prev:cats[0]);
+  const prev=$('f-category')?.value;const cats=categoryOptions(e.target.value);$('f-category').innerHTML=optionList(cats,cats.includes(prev)?prev:cats[0]);
  }if(['type','method'].includes(e.target.name))refreshCardField();});
  $('editor').addEventListener('click',e=>{if(e.target===$('editor'))closeEditor();});
  $('exportJson').addEventListener('click',backupJson);$('exportCsv').addEventListener('click',exportCsv);
