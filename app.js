@@ -1021,7 +1021,7 @@ async function boot(){
  setupEvents();updateNetwork();
  try{await SlowDB.open();await ensureDefaultCards();await runAutoRecurring();await refresh();}catch(err){alert('無法開啟本機資料庫：'+err.message+'。請使用一般 Safari 模式並確認裝置有可用空間。');}
  if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{toast('離線快取尚未啟用，請檢查網路連線');}));
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{if(navigator.onLine)reg.update().catch(()=>{});}).catch(()=>{toast('離線快取尚未啟用，請檢查網路連線');});
  }
 }
 boot();
