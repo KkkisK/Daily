@@ -165,3 +165,38 @@
 .injection-card input,.injection-card select,.injection-card textarea {font-size:16px!important;width:100%;min-width:0;max-width:100%;}
 .injection-card input[type=time] {border:1px solid var(--line);border-radius:11px;padding:9px 10px;background:#fff;color:var(--ink);min-height:44px;}
 .injection-overview .tiny {margin:0;}
+
+/* v2.2.1 — prevent native iOS date/time controls from widening the grid. */
+.injection-card .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  row-gap: 10px;
+}
+.injection-card .form-grid > .field { min-width: 0; margin-bottom: 0; }
+.injection-card .form-grid > .field.full { grid-column: 1 / -1; }
+.injection-card .field input,
+.injection-card .field select,
+.injection-card .field textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  font-size: 16px !important;
+}
+.injection-card .field textarea { min-height: 70px; }
+.injection-card .field input[type=date],
+.injection-card .field input[type=time] {
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+  padding: 11px 12px;
+}
+.injection-card input::-webkit-date-and-time-value { min-width: 0; text-align: left; }
+.injection-card input::-webkit-datetime-edit { min-width: 0; padding: 0; }
+.injection-card .form-grid + .hint { margin-top: 12px; }
+@media (max-width: 520px) {
+  .injection-card .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .injection-card .form-grid > .field { grid-column: 1 / -1; }
+}
