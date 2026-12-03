@@ -1,8 +1,8 @@
 /* IndexedDB only: no cloud sync or network calls. */
 (function(){
 'use strict';
-const DB_NAME='slowday-personal-v1', VERSION=5;
-const STORES=['transactions','meals','favorites','weights','budgets','settings','recurring','recurringHistory','cards','billChecks','installments','recipes'];
+const DB_NAME='slowday-personal-v1', VERSION=6;
+const STORES=['transactions','meals','favorites','weights','budgets','settings','recurring','recurringHistory','cards','billChecks','installments','recipes','injections'];
 let connection;
 function open(){
  if(connection)return Promise.resolve(connection);

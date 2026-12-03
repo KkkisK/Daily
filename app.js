@@ -5,10 +5,10 @@ const $=(id)=>document.getElementById(id);
 const CATEGORIES={expense:['餐飲','飲料','購物','服飾配件','美妝保養','醫美','交通','旅行住宿','日常','生活用品','3C家電','娛樂','收藏嗜好','運動健身','醫療','寵物','住房','水電瓦斯','通訊網路','訂閱會員','保險','貸款','教育學習','送禮人情','稅金規費','手續費','其他支出'],income:['薪資','獎金','兼職','投資','退款','其他收入']};
 const PAYMENT_METHODS=['現金','信用卡','轉帳','其他'];
 const SLOTS=['早餐','午餐','晚餐','點心','咖啡／手搖飲','其他'];
-const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算',recurring:'固定收支規則',recurringHistory:'固定月份狀態',cards:'信用卡',billChecks:'信用卡帳單核對',installments:'信用卡分期',recipes:'自訂食譜'};
-const CSV_COLS={transactions:['id','date','type','category','title','amountTWD','method','note','createdAt','recurringId','recurringMonth','cardId','installmentId','installmentIndex','mealId'],meals:['id','date','slot','name','portion','calories','proteinG','carbG','fatG','sugarG','fiberG','createdAt','linkedTxId'],weights:['id','date','kg','bodyFatPct','bmi','leanBodyMassKg','muscleKg','waterPct','createdAt'],favorites:['id','name','slot','portion','calories','proteinG','carbG','fatG','sugarG','fiberG','createdAt'],budgets:['id','month','category','amountTWD'],recurring:['id','title','type','category','amountTWD','day','startMonth','endMonth','method','note','mode','enabled','createdAt','cardId'],recurringHistory:['id','recurringId','month','status','txId','createdAt'],cards:['id','bank','name','last4','enabled','createdAt','closeDay','dueDay'],billChecks:['id','cardId','month','startDate','endDate','dueDate','actualCents','note','createdAt']};
+const DATASETS={transactions:'記帳',meals:'飲食',weights:'體重',favorites:'常用食物',budgets:'預算',recurring:'固定收支規則',recurringHistory:'固定月份狀態',cards:'信用卡',billChecks:'信用卡帳單核對',installments:'信用卡分期',recipes:'自訂食譜',injections:'猛健樂施打紀錄'};
+const CSV_COLS={injections:['id','date','status','doseMg','plannedDate','note','createdAt'],transactions:['id','date','type','category','title','amountTWD','method','note','createdAt','recurringId','recurringMonth','cardId','installmentId','installmentIndex','mealId'],meals:['id','date','slot','name','portion','calories','proteinG','carbG','fatG','sugarG','fiberG','createdAt','linkedTxId'],weights:['id','date','kg','bodyFatPct','bmi','leanBodyMassKg','muscleKg','waterPct','createdAt'],favorites:['id','name','slot','portion','calories','proteinG','carbG','fatG','sugarG','fiberG','createdAt'],budgets:['id','month','category','amountTWD'],recurring:['id','title','type','category','amountTWD','day','startMonth','endMonth','method','note','mode','enabled','createdAt','cardId'],recurringHistory:['id','recurringId','month','status','txId','createdAt'],cards:['id','bank','name','last4','enabled','createdAt','closeDay','dueDay'],billChecks:['id','cardId','month','startDate','endDate','dueDate','actualCents','note','createdAt']};
 const STORE_NAMES=window.SlowDB.STORES;
-const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],recurring:[],recurringHistory:[],cards:[],billChecks:[],installments:[],recipes:[],page:'home',month:'',day:'',editor:null};
+const state={transactions:[],meals:[],weights:[],favorites:[],budgets:[],settings:[],recurring:[],recurringHistory:[],cards:[],billChecks:[],installments:[],recipes:[],injections:[],page:'home',month:'',day:'',editor:null};
 let activeBodyMetric='weight',activeBodyPeriod=30;
 let selectedLedgerDay='',ledgerChartMonth='',searchLimit=30;
 let selectedCategory='',categoryMonth='',categoryKind='expense',categoryBusy=false;
@@ -149,7 +149,7 @@ function dayMeals(day){return state.meals.filter(m=>m.date===day);}
 function numFmt(n){return Number(n||0).toLocaleString('zh-TW',{maximumFractionDigits:2});}
 function latestWeight(){return [...state.weights].sort(byDateDesc)[0]||null;}
 function getWeightSummary(){const sorted=[...state.weights].sort(byDateDesc),latest=sorted[0];if(!latest)return null;const prev=sorted[1];const end=localDay(),start=addDays(end,-6);const recent=state.weights.filter(w=>w.date>=start&&w.date<=end);const avg=recent.length?recent.reduce((s,w)=>s+w.kg,0)/recent.length:null;return {latest,prev,avg,days:recent.length};}
-function renderAll(){renderHome();renderMoney();renderFood();renderWeight();renderSettings();}
+function renderAll(){renderHome();renderMoney();renderFood();renderWeight();renderSettings();renderInjections();}
 function renderHome(){
  const today=localDay();const t=new Date();$('todayLabel').textContent=`${t.getFullYear()} 年 ${t.getMonth()+1} 月 ${t.getDate()} 日　${['週日','週一','週二','週三','週四','週五','週六'][t.getDay()]}`;
  const tx=monthsTx(localMonth());const expense=sumCents(tx.filter(x=>x.type==='expense'));const income=sumCents(tx.filter(x=>x.type==='income'));
@@ -551,10 +551,11 @@ function validateRecord(store,r,fromCSV=false){
  if(store==='billChecks'){const cardId=truncate(r.cardId,128),month=r.month,startDate=r.startDate,endDate=r.endDate,dueDate=r.dueDate||'',actualCents=Number(r.actualCents);if(!cardId||id!==billId(cardId,month)||!validMonth(month)||!validDate(startDate)||!validDate(endDate)||startDate>endDate||!endDate.startsWith(month+'-')||(dueDate&&(!validDate(dueDate)||dueDate<=endDate))||r.actualCents===''||r.actualCents==null||!Number.isSafeInteger(actualCents)||actualCents<0||actualCents>99999999999)throw Error('帳單核對格式錯誤');return {...tm,cardId,month,startDate,endDate,dueDate,actualCents,note:truncate(csvText(r.note),300)};}
  if(store==='installments')return validatePlan(r);
  if(store==='recipes')return validateRecipe(r);
+ if(store==='injections')return validateInjection(r,fromCSV);
  if(store==='settings'){
   if(id!=='main')throw Error('設定資料 ID 錯誤');const kg=r.targetKg===null||r.targetKg===''||r.targetKg===undefined?null:asNum(r.targetKg,1,500);
   const at=r.lastBackupAt===null||r.lastBackupAt===undefined?null:truncate(r.lastBackupAt,40);
-  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs)};
+  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs),injectionReminder:validateInjectionReminder(r.injectionReminder)};
  }
  throw Error('不支援的資料種類');
 }
@@ -562,8 +563,8 @@ function checkUniqueWeights(items){const days=new Set();for(const w of items){if
 async function importJsonFile(file){
  if(!file||file.size>10_000_000)throw Error('檔案過大或無法讀取（上限 10 MB）');
  const payload=JSON.parse(await file.text());if(payload.app!=='slowday'||payload.version!==1||!payload.data)throw Error('這不是 KIROKU／慢慢日常的相容 JSON 備份');
- const clean={};for(const s of STORE_NAMES){if((payload.data[s]===undefined&&(s==='recurring'||s==='recurringHistory'||s==='cards'||s==='billChecks'||s==='installments'||s==='recipes'))){clean[s]=[];continue;}if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
- checkUniqueWeights(clean.weights);
+ const clean={};for(const s of STORE_NAMES){if((payload.data[s]===undefined&&(s==='recurring'||s==='recurringHistory'||s==='cards'||s==='billChecks'||s==='installments'||s==='recipes'||s==='injections'))){clean[s]=[];continue;}if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
+ checkUniqueWeights(clean.weights);checkUniqueInjections(clean.injections);
  const counts=STORE_NAMES.filter(s=>s!=='settings').map(s=>`${DATASETS[s]} ${clean[s].length} 筆`).join('、');
  if(!confirm(`將以備份檔完整取代這台裝置目前的所有紀錄，無法復原！\n\n檔案：${file.name}\n內容：${counts}\n\n確定還原嗎？建議先匯出目前資料。`))return;
  await SlowDB.replaceAll(clean);await ensureDefaultCards();await refresh();toast('已完整還原 JSON 備份 ✓');
@@ -576,6 +577,7 @@ async function importCsvFile(file){
  const cleaned=parsed.rows.map((r,i)=>{try{return validateRecord(type,{...state[type].find(c=>c.id===r.id),...r},true);}catch(err){throw Error(`第 ${i+2} 行：${err.message}`);}});
  if(new Set(cleaned.map(r=>r.id)).size!==cleaned.length)throw Error('CSV 有重複 ID');
  if(type==='weights')checkUniqueWeights([...state.weights.filter(x=>!cleaned.some(y=>y.id===x.id)),...cleaned]);
+ if(type==='injections')checkUniqueInjections([...state.injections.filter(x=>!cleaned.some(y=>y.id===x.id)),...cleaned]);
  if(!confirm(`即將從 CSV 匯入 ${DATASETS[type]} ${cleaned.length} 筆。相同 ID 將更新，其餘新增；其他資料保留。確定嗎？`))return;
  await SlowDB.bulkPut(type,cleaned);await refresh();toast(`已匯入 ${cleaned.length} 筆 ${DATASETS[type]} ✓`);
 }
@@ -900,6 +902,56 @@ function setupRecipeAI(){$('recipeAIPrompt').value=RECIPE_AI_PROMPT;$('recipeAIT
 
 function setupExtras(){ $('annualYear').value=localDay().slice(0,4);$('foodCalendarMonth').value=state.day.slice(0,7);$('copyMealDay').value=addDays(state.day,-1);$('rangeStart').value=addDays(localDay(),-89);$('rangeEnd').value=localDay();$('annualYear').addEventListener('change',renderAnnual);$('copyMealDay').addEventListener('change',()=>{copyMealLimit=30;renderCopyMeals();});$('copyMealQuery').addEventListener('input',()=>{copyMealLimit=30;renderCopyMeals();});$('copyMealMore').addEventListener('click',()=>{copyMealLimit+=30;renderCopyMeals();});setupRecipeAI();$('recipeSearch').addEventListener('input',renderRecipes);$('foodCalendarMonth').addEventListener('change',()=>{$('foodCalendar').innerHTML=calendarHTML($('foodCalendarMonth').value,'food');});for(const id of ['rangeStart','rangeEnd'])$(id).addEventListener('change',renderRange);$('entryForm').addEventListener('input',e=>{if(e.target.name==='factor')previewPortion();});$('entryForm').addEventListener('change',e=>{if(e.target.name==='linkExpense')$('mealLinkFields').hidden=!e.target.checked;if(e.target.name==='linkMethod')$('mealLinkCard').hidden=e.target.value!=='信用卡';});}
 
+// User-entered medication history and calendar reminders only; no dosing decisions.
+function validateInjection(r,fromCSV=false){
+ const id=truncate(r.id,128),date=r.date,status=r.status,plannedDate=r.plannedDate||'';
+ if(!id||!validDate(date)||!['done','skipped'].includes(status)||(plannedDate&&!validDate(plannedDate)))throw Error('施打紀錄的日期或狀態不正確');
+ let doseMg=null;if(status==='done')doseMg=asNum(r.doseMg,0.01,999999);
+ else if(r.doseMg!==null&&r.doseMg!==undefined&&r.doseMg!=='')throw Error('跳過紀錄不應含施打劑量');
+ return {id,date,status,doseMg,plannedDate,note:truncate(fromCSV?csvText(r.note):r.note,300),createdAt:truncate(r.createdAt||recentTime(),40)};
+}
+function checkUniqueInjections(items){const days=new Set(),plans=new Set();for(const r of items){if(days.has(r.date))throw Error(`${r.date} 已有施打或跳過紀錄，請編輯原紀錄`);days.add(r.date);const p=r.plannedDate||r.date;if(plans.has(p))throw Error(`${p} 已有對應排程紀錄，請編輯原紀錄`);plans.add(p);}}
+function validateInjectionReminder(r){if(r==null)return null;if(typeof r!=='object'||Array.isArray(r)||!validDate(r.anchor)||typeof r.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time))throw Error('施打提醒日期或時間不正確');return {anchor:r.anchor,time:r.time};}
+function injectionSchedule(reminder,records,today){
+ if(!reminder)return null;const {anchor,time}=reminder;
+ const dayNumber=s=>{const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/86400000;};
+ const elapsed=dayNumber(today)-dayNumber(anchor);
+ const scheduled=elapsed<0?null:addDays(anchor,Math.floor(elapsed/7)*7);
+ const next=scheduled?addDays(scheduled,7):anchor;
+ const record=scheduled?records.find(r=>(r.plannedDate||r.date)===scheduled&&r.date<=today)||null:null;
+ return {scheduled,next,time,record,unlogged:!!scheduled&&!record};
+}
+let injectionEditing=null,injectionBusy=false,injectionReminderBusy=false;
+function injectionStatusLabel(r){return r.status==='done'?`已施打 ${numFmt(r.doseMg)} mg`:'跳過（未施打）';}
+function renderInjections(){
+ const items=[...state.injections].sort(byDateDesc),today=localDay(),latest=items.find(r=>r.status==='done'&&r.date<=today),rem=currentSettings().injectionReminder||null,plan=injectionSchedule(rem,items,today);
+ const alert=$('homeInjectionAlert');alert.hidden=!plan;let status='';
+ if(plan){if(plan.unlogged)status=plan.scheduled===today?`今日排程 ${plan.time}・尚未記錄`:`${plan.scheduled} 排程尚未記錄`;
+ else if(plan.record)status=`${plan.scheduled} 排程：${injectionStatusLabel(plan.record)}`;
+ else status='尚未到第一個排程日';alert.textContent=`猛健樂｜${status} · ${plan.unlogged?'後續排程':'下次排程'} ${plan.next} ${plan.time} →`;}
+ else alert.textContent='';
+ $('injectionSummary').innerHTML=`<div class="injection-overview"><div><span class="tiny">最近一次實際施打</span><strong>${latest?esc(latest.date)+' · '+esc(numFmt(latest.doseMg))+' mg':'尚未記錄'}</strong></div><div><span class="tiny">${plan?.unlogged?'目前排程日':'下次排程日'}</span><strong>${plan?esc(plan.unlogged?plan.scheduled:plan.next)+' '+esc(plan.time):'未設定提醒'}</strong></div></div>${plan?`<p class="hint injection-status">${esc(status)}${plan.unlogged?'；請確認既有紀錄及醫師安排，並非補打指示。':''}</p>`:''}`;
+ $('injectionCount').textContent=`${items.length} 筆`;
+ $('injectionList').innerHTML=items.length?items.map(r=>`<div class="injection-row"><div class="item-body"><div class="item-title">${esc(r.date)} · ${esc(injectionStatusLabel(r))}</div>${r.plannedDate?`<div class="item-sub">原排程：${esc(r.plannedDate)}</div>`:''}${r.note?`<div class="item-sub injection-note">${esc(r.note)}</div>`:''}</div><button type="button" class="text-button" data-injection-edit="${esc(r.id)}">編輯</button><button type="button" class="text-button" data-injection-delete="${esc(r.id)}">刪除</button></div>`).join(''):empty('尚未建立施打紀錄。');
+ // Do not overwrite in-progress reminder edits on background refresh.
+ if(!document.activeElement||!$('injectionReminderForm').contains(document.activeElement)){
+  if(!$('injectionReminderForm').dataset.dirty){$('injectionAnchor').value=rem?.anchor||'';$('injectionTime').value=rem?.time||'';}
+ }
+}
+function openInjection(id=null){const r=id?state.injections.find(x=>x.id===id):null;if(id&&!r)return;injectionEditing=r?.id||null;$('injectionFormTitle').textContent=r?'編輯施打紀錄':'新增施打紀錄';$('injectionDate').value=r?.date||localDay();$('injectionDate').max=localDay();$('injectionStatus').value=r?.status||'done';$('injectionDose').value=r?.doseMg??'';$('injectionPlanned').value=r?.plannedDate||'';$('injectionNote').value=r?.note||'';$('injectionError').textContent='';$('injectionForm').hidden=false;toggleInjectionDose();}
+function toggleInjectionDose(){const skip=$('injectionStatus').value==='skipped';$('injectionDoseField').hidden=skip;$('injectionDose').disabled=skip;$('injectionDose').required=!skip;}
+function setupInjections(){
+ $('homeInjectionAlert').addEventListener('click',()=>{navTo('weight');$('injectionSection').scrollIntoView({block:'start'});});
+ $('injectionAdd').addEventListener('click',()=>openInjection());$('injectionCancel').addEventListener('click',()=>{$('injectionForm').hidden=true;injectionEditing=null;});$('injectionStatus').addEventListener('change',toggleInjectionDose);
+ $('injectionList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||injectionBusy)return;if(b.dataset.injectionEdit){openInjection(b.dataset.injectionEdit);return;}if(b.dataset.injectionDelete&&confirm('確定刪除此筆施打紀錄？')){injectionBusy=true;try{await SlowDB.del('injections',b.dataset.injectionDelete);if(injectionEditing===b.dataset.injectionDelete){$('injectionForm').hidden=true;injectionEditing=null;}await refresh();toast('已刪除施打紀錄');}catch(err){toast(err.message);}finally{injectionBusy=false;}}});
+ $('injectionForm').addEventListener('submit',async e=>{e.preventDefault();if(injectionBusy)return;injectionBusy=true;$('injectionSave').disabled=true;try{const existing=state.injections.find(r=>r.id===injectionEditing);const r=validateInjection({id:existing?.id||idNew(),date:$('injectionDate').value,status:$('injectionStatus').value,doseMg:$('injectionStatus').value==='skipped'?null:$('injectionDose').value,plannedDate:$('injectionPlanned').value,note:$('injectionNote').value,createdAt:existing?.createdAt||recentTime()});if(r.date>localDay())throw Error('請記錄已發生的日期，未來日期請使用提醒排程');const all=await SlowDB.all('injections');checkUniqueInjections([...all.filter(x=>x.id!==r.id),r]);await SlowDB.put('injections',r);$('injectionForm').hidden=true;injectionEditing=null;await refresh();$('injectionHistory').open=true;toast('已儲存施打紀錄');}catch(err){$('injectionError').textContent=err.message;}finally{injectionBusy=false;$('injectionSave').disabled=false;}});
+ const form=$('injectionReminderForm');form.addEventListener('input',()=>{form.dataset.dirty='1';});
+ async function setReminder(r){if(injectionReminderBusy)return;injectionReminderBusy=true;$('injectionReminderError').textContent='';try{await saveSettings({injectionReminder:r});delete form.dataset.dirty;$('injectionAnchor').value=r?.anchor||'';$('injectionTime').value=r?.time||'';toast(r?'已儲存 App 內每週提醒':'已關閉 App 內提醒');}catch(err){$('injectionReminderError').textContent=err.message;}finally{injectionReminderBusy=false;}}
+ form.addEventListener('submit',e=>{e.preventDefault();try{setReminder(validateInjectionReminder({anchor:$('injectionAnchor').value,time:$('injectionTime').value}));}catch(err){$('injectionReminderError').textContent=err.message;}});
+ $('injectionDisable').addEventListener('click',()=>setReminder(null));
+ $('injectionCopyReminder').addEventListener('click',async()=>{const r=currentSettings().injectionReminder;const next=r?injectionSchedule(r,state.injections,localDay()):null;const text='確認猛健樂施打安排'+(next?`｜每週${['日','一','二','三','四','五','六'][asDay(r.anchor).getDay()]} ${r.time}`:'')+'（依醫師安排）';try{await navigator.clipboard.writeText(text);toast('已複製提醒文字，請到 iPhone 提醒事項貼上');}catch(_){window.prompt('請複製提醒文字',text);}});
+}
+
 function setupEvents(){
  document.addEventListener('click',(e)=>{
   const btn=e.target.closest('button');if(!btn)return;
@@ -920,7 +972,7 @@ function setupEvents(){
   if(btn.dataset.quickfav){quickFavorite(btn.dataset.quickfav);return;}
   if(btn.hasAttribute('data-close')){closeEditor();return;}
  });
- setupExtras();
+ setupExtras();setupInjections();
  $('categoryKind').addEventListener('change',e=>{categoryKind=e.target.value;$('categoryManageStatus').textContent='';renderCategoryManager();});
  $('categoryAddForm').addEventListener('submit',e=>{e.preventDefault();changeCategory('add',$('newCategory').value);});
  $('entryForm').addEventListener('submit',saveEditor);
@@ -974,5 +1026,5 @@ async function boot(){
 }
 boot();
 // Expose pure calculation helpers for local smoke tests only. No private records exposed.
-window.SlowdayMath={dailyLedger,isCardExpense,editorMethod,cardSpending,cardLabel,localDay,addDays,validDate,validMonth,monthShift,scheduledDate,recurringApplies,recurringTransaction,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste,parseAIMeal,bodySeries,bodyMetric,fitdaysPct,scaledNutrition,recipeNutrition,validateRecipe,validatePlan,installmentSchedule,annualReport,rangeSummary,nutritionSummary,validateRecord,parseAIRecipe,findCopyMeals};
+window.SlowdayMath={dailyLedger,isCardExpense,editorMethod,cardSpending,cardLabel,localDay,addDays,validDate,validMonth,monthShift,scheduledDate,recurringApplies,recurringTransaction,moneyParse,fmtMoney,parseCSV,fitdaysDate,fitdaysFromJSON,fitdaysFromCSV,readFitdaysPaste,parseAIMeal,bodySeries,bodyMetric,fitdaysPct,scaledNutrition,recipeNutrition,validateRecipe,validatePlan,installmentSchedule,annualReport,rangeSummary,nutritionSummary,validateRecord,parseAIRecipe,findCopyMeals,validateInjection,validateInjectionReminder,checkUniqueInjections,injectionSchedule};
 })();
