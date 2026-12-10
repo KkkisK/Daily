@@ -122,7 +122,7 @@
             <p class="hint">需要關閉 App 也通知：請在 iPhone「提醒事項」新增「確認猛健樂施打安排」，設定同一日期、時間及每週重複。修改 KIROKU 排程後也須手動修改 iPhone 提醒。</p>
             <button class="secondary-btn full-btn" type="button" id="injectionCopyReminder">複製提醒文字</button>
           </details>
-          <p class="tiny injection-layout-version" id="injectionLayoutVersion">v2.2.2 · 單欄表單</p>
+          <p class="tiny injection-layout-version" id="injectionLayoutVersion">v2.3.0 · 備份提醒（單欄表單保留）</p>
           <p class="hint">本功能只記錄與提示，不提供劑量、補打或調整用藥建議。未記錄不等於未施打。</p>
         </article>
         <article class="card body-composition-card" aria-label="身體組成與趨勢">
@@ -167,10 +167,11 @@
       <section id="page-settings" class="page" aria-label="設定與備份">
         <div class="page-head"><div><div class="eyebrow">YOUR SPACE</div><h1>設定與資料</h1><p>你的生活紀錄，掌握在自己手裡。</p></div></div>
         <article class="card notice"><h2>資料保存在這台裝置</h2><p>App 使用 IndexedDB 儲存，不會將記帳、飲食或體重資料自動上傳至 GitHub。若清除網站資料、移除 App 或手機儲存空間不足，資料仍可能遺失。</p><p><strong>請定期匯出 JSON 完整備份。</strong> Safari 與主畫面 App 的資料空間可能互相獨立，建議固定從主畫面圖示開啟並記錄。</p></article>
-        <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、信用卡、帳單核對與每張卡的關聯、固定收支規則與月份狀態、飲食、常用食物、自家料理食譜、分期、身體組成、預算、目標與自訂分類設定，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p></article>
+        <article class="card"><h2>完整備份與還原</h2><p class="hint">JSON 含所有收支、信用卡、帳單核對與每張卡的關聯、固定收支規則與月份狀態、飲食、常用食物、自家料理食譜、分期、身體組成、預算、目標與自訂分類設定，建議儲存於 iPhone「檔案」的私人位置。</p><div class="button-pair"><button type="button" class="primary-btn" id="exportJson">匯出 JSON 備份</button><button type="button" class="secondary-btn" id="importJsonBtn">還原 JSON</button></div><input type="file" id="importJson" accept=".json,application/json" hidden><p class="tiny" id="lastBackup">尚未建立備份</p><p class="tiny">匯出或分享完成不等於已確認檔案保存，請在「檔案」App 確認。</p><button type="button" class="secondary-btn full-btn" id="checkBackupBtn">檢查備份檔（不還原）</button><input type="file" id="checkBackupFile" accept=".json,application/json" hidden><p id="backupCheckResult" class="status-row backup-check-result" role="status" hidden></p></article>
+        <article class="card"><h2>本機儲存保護</h2><p id="storageProtectionStatus" class="hint" role="status">正在確認瀏覽器支援狀態…</p><button type="button" class="secondary-btn full-btn" id="requestStorageProtection" disabled>申請持久儲存保護</button><p class="tiny">即使核准，仍無法防止清除網站資料、移除 App 或裝置故障。不是備份。</p></article>
         <article class="card"><h2>CSV 匯出與匯入</h2><p class="hint">CSV 適合查看或整理單一種類的資料，不能包含完整 App 設定；完整換機請使用 JSON。</p><label class="field-label" for="csvType">選擇資料種類</label><select id="csvType" class="select-input"><option value="transactions">記帳紀錄</option><option value="meals">飲食紀錄</option><option value="weights">體重紀錄</option><option value="injections">猛健樂施打紀錄</option><option value="favorites">常用食物</option><option value="budgets">每月預算</option><option value="recurring">固定收支規則</option><option value="recurringHistory">固定月份處理狀態</option><option value="cards">信用卡設定</option><option value="billChecks">信用卡帳單核對</option></select><div class="button-pair"><button type="button" class="primary-btn" id="exportCsv">匯出 CSV</button><button type="button" class="secondary-btn" id="importCsvBtn">匯入 CSV</button></div><input type="file" id="importCsv" accept=".csv,text/csv" hidden><p class="tiny">匯入 CSV 時，請先選擇正確的資料種類。相同 ID 會更新，不同 ID 會新增，不會清空其他紀錄。</p></article>
-        <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div></article>
-        <div class="footer-note">KIROKU · v2.2.2　·　沒有廣告，也沒有追蹤程式</div>
+        <article class="card"><h2>iPhone 使用小提醒</h2><p>① 先部署到 HTTPS 網址。<br>② 使用 Safari 開啟網址。<br>③ 點「分享」→「加入主畫面」並選擇「開啟為網頁 App」。<br>④ 首次使用時請連網開啟一次，讓離線檔案完成快取。</p><div class="status-row" id="installStatus"></div><details class="compact-tools backup-move-guide"><summary>從 Safari 搬到主畫面 App</summary><p class="hint">① 在原本有資料的 Safari 匯出完整 JSON，確認存入「檔案」。<br>② 從原本或新建的主畫面圖示開啟，先確認是否已經有資料。<br>③ 若主畫面 App 已有資料，先另存它的完整備份，避免覆蓋。<br>④ 使用「檢查備份檔」確認來源備份可讀，再選擇還原。還原會取代全部本機資料，不會合併。<br>⑤ 確認各類紀錄及離線重啟正常後，固定使用主畫面圖示。不要為了搬家清除 Safari 資料或移除原 App。</p></details><p class="tiny" id="backupRuntimeVersion">備份提醒程式尚未確認載入</p></article>
+        <div class="footer-note">KIROKU · v2.3.0　·　沒有廣告，也沒有追蹤程式</div>
       </section>
     </main>
     <nav class="tabbar" aria-label="主要選單">

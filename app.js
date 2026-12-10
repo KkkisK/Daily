@@ -37,7 +37,7 @@ function selectField(label,name,items,value,full=false){return `<div class="fiel
 function noteField(label,name,value){return `<div class="field full"><label for="f-${name}">${esc(label)}</label><textarea id="f-${name}" name="${name}" maxlength="300">${esc(value)}</textarea></div>`;}
 function byDateDesc(a,b){return b.date.localeCompare(a.date)||(b.createdAt||'').localeCompare(a.createdAt||'');}
 async function refresh(){for(const s of STORE_NAMES)state[s]=await SlowDB.all(s);renderAll();}
-function currentSettings(){return state.settings.find(x=>x.id==='main')||{id:'main',targetKg:null,lastBackupAt:null};}
+function currentSettings(){return state.settings.find(x=>x.id==='main')||{id:'main',targetKg:null,lastBackupAt:null,backupReminderDays:7,backupSnoozedUntil:null,lastBackupSummary:null};}
 async function saveSettings(patch){await SlowDB.put('settings',{...currentSettings(),...patch,id:'main'});await refresh();}
 // Category preferences live in the existing settings store and are included in full JSON backups.
 function validCategoryName(v){return typeof v==='string'&&v===v.trim()&&v.length>0&&v.length<=40&&v!=='全部'&&!/[\x00-\x1f\x7f]/.test(v);}
@@ -98,7 +98,7 @@ function cardField(record,direction){const show=direction==='expense'&&editorMet
 function refreshCardField(){const form=$('entryForm'),type=state.editor?.type;if(!['tx','recurring'].includes(type))return;const dir=getF(form,'type'),method=getF(form,'method'),field=$('cardSelectField');if(field)field.hidden=!(dir==='expense'&&method==='信用卡');}
 function validCardId(id){return !id||state.cards.some(c=>c.id===id);}
 async function ensureDefaultCards(){
- const settings=(await SlowDB.all('settings')).find(s=>s.id==='main')||{id:'main',targetKg:null,lastBackupAt:null};
+ const settings=(await SlowDB.all('settings')).find(s=>s.id==='main')||{id:'main',targetKg:null,lastBackupAt:null,backupReminderDays:7,backupSnoozedUntil:null,lastBackupSummary:null};
  if(settings.cardSetupDone)return;
  const existing=await SlowDB.all('cards');
  if(!existing.length){for(const [id,bank] of CARD_DEFAULTS)await SlowDB.put('cards',{id,bank,name:bank,last4:'',enabled:true,createdAt:recentTime()});}
@@ -156,6 +156,7 @@ function renderHome(){
  $('homeExpense').textContent=fmtMoney(expense);$('homeBalance').textContent=`本月收入 ${fmtMoney(income)}`;$('homeTodayExpense').textContent=fmtMoney(sumCents(state.transactions.filter(t=>t.date===today&&t.type==='expense')));
  const waiting=state.recurring.filter(r=>r.enabled&&recurringApplies(r,localMonth())&&r.mode==='confirm'&&scheduledDate(r,localMonth())<=today&&['pending','missing'].includes(occurrenceState(r,localMonth()).status)).length;
  $('homeRecurringAlert').hidden=!waiting;$('homeRecurringAlert').textContent=waiting?`✧ 有 ${waiting} 筆固定收支待確認 →`:'';
+ renderBackupBanner();
  const meals=dayMeals(today);$('homeCalories').textContent=numFmt(meals.reduce((s,m)=>s+m.calories,0));$('homeProtein').textContent=`蛋白質 ${numFmt(meals.reduce((s,m)=>s+m.proteinG,0))} g`;
  const w=getWeightSummary();$('homeWeightSummary').innerHTML=w?`<div><div class="big">${numFmt(w.latest.kg)} <small>kg</small></div><p>最近紀錄：${esc(w.latest.date)}</p></div><div><p>近 7 天平均</p><h2>${w.avg===null?'—':numFmt(w.avg)+' kg'}</h2><p>已紀錄 ${w.days} 天</p></div>`:`<p>今天開始留下第一筆體重紀錄吧 ♡</p><button type="button" class="text-button" data-add="weight">新增體重 ＋</button>`;
  $('homeMealList').innerHTML=meals.length?meals.sort((a,b)=>SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot)).slice(0,4).map(m=>itemHTML(m,'meal')).join(''):empty('今天還沒有飲食紀錄，從一餐開始就好。');
@@ -349,7 +350,9 @@ function renderWeight(){
  renderBodyComposition();renderRange();$('weightList').innerHTML=state.weights.length?[...state.weights].sort(byDateDesc).map(w=>itemHTML(w,'weight')).join(''):empty('還沒有體重資料。');
 }
 function renderSettings(){
- const settings=currentSettings();$('lastBackup').textContent=settings.lastBackupAt?`上次從本裝置匯出備份：${new Date(settings.lastBackupAt).toLocaleString('zh-TW')}`:'尚未建立完整備份';
+ const settings=currentSettings();$('lastBackup').textContent=backupDaysSince(settings.lastBackupAt)!==null?`上次匯出紀錄：${new Date(settings.lastBackupAt).toLocaleString('zh-TW')}`:'尚未建立完整備份';
+ renderBackupReminder();renderStorageProtection();
+ if($('backupRuntimeVersion'))$('backupRuntimeVersion').textContent='程式 v2.3.0 · 備份提醒已載入';
  const installed=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
  $('installStatus').textContent=installed?'✓ 目前正在主畫面 App 模式使用':'目前為瀏覽器模式；建議在 Safari 選擇「加入主畫面」';
 }
@@ -474,11 +477,267 @@ async function downloadFile(name,body,type){
  }
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-async function backupJson(){try{
- const payload={app:'slowday',version:1,exportedAt:recentTime(),data:{}};for(const s of STORE_NAMES)payload.data[s]=state[s];
- await downloadFile(`KIROKU_完整備份_${localDay()}.json`,JSON.stringify(payload,null,2),'application/json;charset=utf-8');
- await saveSettings({lastBackupAt:recentTime()});toast('JSON 備份已建立，請確認已存入「檔案」');
- }catch(err){toast(err.name==='AbortError'?'已取消分享，未完成備份':'備份失敗：'+err.message);}}
+/* __PURE_START__ */
+const BACKUP_REMINDER_DEFAULT_DAYS = 7;
+const BACKUP_REMINDER_OPTIONS = [3, 7, 14, 30];
+const BACKUP_SNOOZE_DAYS = 3;
+
+// 距上次備份經過了幾天（以 24 小時計）。時間無效或從未備份 → null。
+function backupDaysSince(at) {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+}
+
+// 備份當下的內容摘要：各資料夾筆數與總數。寫入 settings.lastBackupSummary。
+function backupSummary(at = recentTime(), data = state) {
+  const counts = {};
+  let total = 0;
+  for (const s of STORE_NAMES) {
+    if (s === 'settings') continue;
+    counts[s] = data[s].length;
+    total += counts[s];
+  }
+  return { at, total, counts, fingerprints: backupFingerprints(data) };
+}
+
+// 上次備份之後新增了幾筆紀錄（用 createdAt 判斷；沒有 createdAt 的不計）。
+function countRecordsSince(at) {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return 0;
+  let n = 0;
+  for (const s of STORE_NAMES) {
+    if (s === 'settings') continue;
+    for (const r of state[s]) {
+      const c = Date.parse(r.createdAt);
+      if (Number.isFinite(c) && c > t) n++;
+    }
+  }
+  return n;
+}
+
+// 提醒間隔（天）：只接受 3 / 7 / 14 / 30，其他一律回預設 7 天。
+function validBackupDays(v) {
+  const n = Number(v);
+  return BACKUP_REMINDER_OPTIONS.includes(n) ? n : BACKUP_REMINDER_DEFAULT_DAYS;
+}
+
+// 稍後提醒的日期：只接受 YYYY-MM-DD，其他一律回 null。
+function validBackupSnooze(v) {
+  return typeof v === 'string' && validDate(v) ? v : null;
+}
+
+// 備份摘要：格式不對就回 null，顯示時會提示重新備份。
+function validBackupSummary(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const total = Number(v.total);
+  if (!Number.isSafeInteger(total) || total < 0) return null;
+  const counts = {};
+  if (v.counts && typeof v.counts === 'object') {
+    for (const k of STORE_NAMES.filter(k => k !== 'settings')) {
+      const n = Number(v.counts[k]);
+      if (Number.isSafeInteger(n) && n >= 0) counts[k] = n;
+    }
+  }
+  const fingerprints = {};
+  for (const k of STORE_NAMES) {
+    const x = v.fingerprints?.[k];
+    if (typeof x === 'string' && /^[0-9a-f]{8}:[0-9a-f]{8}$/.test(x)) fingerprints[k] = x;
+  }
+  return { at: typeof v.at === 'string' ? v.at.slice(0, 40) : null, total, counts, fingerprints };
+}
+
+// 目前的備份狀態。level：never（從未備份）/ snoozed（稍後提醒中）/
+// overdue（已超過間隔）/ soon（快到期，間隔前 2 天）/ ok（良好）。
+// 注意：從未備份時不能用「稍後提醒」帶過，一定會顯示。
+function backupStatus() {
+  const s = currentSettings();
+  const days = validBackupDays(s.backupReminderDays);
+  const since = backupDaysSince(s.lastBackupAt);
+  if (since === null) return { level: 'never', days, since: null, snoozed: false, newCount: null };
+  const snoozedUntil = validBackupSnooze(s.backupSnoozedUntil);
+  const snoozed = !!(snoozedUntil && localDay() < snoozedUntil);
+  const newCount = countRecordsSince(s.lastBackupAt);
+  if (snoozed) return { level: 'snoozed', days, since, snoozed, newCount };
+  if (since >= days) return { level: 'overdue', days, since, snoozed, newCount };
+  if (since >= days - 2) return { level: 'soon', days, since, snoozed, newCount };
+  return { level: 'ok', days, since, snoozed, newCount };
+}
+/* __PURE_END__ */
+
+// ---- 顯示文字 -------------------------------------------------------
+
+function backupStatusText(st) {
+  const s = currentSettings();
+  const lastStr = s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString('zh-TW') : '';
+  const newPart = st.newCount ? `上次備份後新增了 ${st.newCount} 筆紀錄。` : '';
+  if (st.level === 'never') return '尚無備份匯出紀錄。資料只存在這台裝置，建議立即匯出並確認存入私人檔案。';
+  if (st.level === 'snoozed') return `已設定稍後提醒，${s.backupSnoozedUntil} 前不會再提醒。上次備份：${lastStr}。`;
+  if (st.level === 'overdue') return `已經 ${st.since} 天沒有備份了。上次備份：${lastStr}。${newPart}`;
+  if (st.level === 'soon') return `上次備份是 ${st.since} 天前，再 ${st.days - st.since} 天就滿 ${st.days} 天了。${newPart}`;
+  return `尚未到提醒期限。上次匯出：${lastStr}（${st.since} 天前）。${newPart}`;
+}
+
+function backupSummaryText() {
+  const s = currentSettings().lastBackupSummary;
+  if (!s) return '上次備份的內容明細不明（舊版備份），建議重新備份一次。';
+  const parts = Object.keys(s.counts || {}).filter((k) => (s.counts[k] || 0) > 0 && DATASETS[k]).map((k) => `${DATASETS[k]} ${s.counts[k]} 筆`);
+  return `上次備份共 ${s.total} 筆：${parts.length ? parts.join('、') : '無紀錄'}。`;
+}
+
+function backupLevelLabel(st) {
+  return { never: '尚未備份', overdue: '該備份了', soon: '快到期', snoozed: '稍後提醒', ok: '未到提醒期限' }[st.level];
+}
+
+function backupLevelClass(st) {
+  return st.level === 'ok' ? 'pill-good' : 'pill-warning';
+}
+
+// ---- 操作 -----------------------------------------------------------
+
+async function snoozeBackupReminder() {
+  if (backupStatus().level === 'never') return;
+  try {
+    await saveSettings({ backupSnoozedUntil: addDays(localDay(), BACKUP_SNOOZE_DAYS) });
+    toast(`已設定 ${BACKUP_SNOOZE_DAYS} 天後再提醒備份`);
+  } catch (err) { toast('提醒設定失敗：'+err.message); }
+}
+
+// ---- 設定頁的提醒卡片 ------------------------------------------------
+// 掛在既有的 #lastBackup 文字下方，不用改 index.html。
+// renderSettings() 每次執行都會更新內容；卡片本身只建立一次。
+
+function renderBackupReminder() {
+  const st = backupStatus();
+  const anchor = $('lastBackup');
+  if (!anchor || !anchor.parentNode) return;
+  let card = $('backupReminderCard');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'backupReminderCard';
+    card.className = 'card';
+    anchor.parentNode.insertBefore(card, anchor.nextSibling);
+    card.addEventListener('click', (e) => {
+      if (e.target.id === 'backupNowBtn') backupJson();
+      if (e.target.id === 'backupSnoozeBtn') snoozeBackupReminder();
+    });
+    card.addEventListener('change', (e) => {
+      if (e.target.id === 'backupInterval') {
+        saveSettings({ backupReminderDays: validBackupDays(e.target.value) }).then(()=>toast('已更新備份提醒頻率')).catch(err=>toast('提醒設定失敗：'+err.message));
+      }
+    });
+  }
+  const s = currentSettings();
+  const options = BACKUP_REMINDER_OPTIONS.map((d) => `<option value="${d}" ${validBackupDays(s.backupReminderDays) === d ? 'selected' : ''}>${d} 天</option>`).join('');
+  card.innerHTML = `
+    <div class="row-split"><strong>備份提醒</strong><span class="${backupLevelClass(st)}">${esc(backupLevelLabel(st))}</span></div>
+    <p class="hint">${esc(backupStatusText(st))}</p>
+    <p class="hint">${esc(backupSummaryText())}</p>
+    <p class="hint" id="backupChanges">${esc(backupChangesText())}</p>
+    <div class="button-pair">
+      <button type="button" class="primary-btn" id="backupNowBtn">立即備份 JSON</button>
+      ${st.level==='never'||st.level==='ok'?'':`<button type="button" class="secondary-btn" id="backupSnoozeBtn">稍後提醒（${BACKUP_SNOOZE_DAYS} 天後）</button>`}
+    </div>
+    <label class="field-label" for="backupInterval">每幾天提醒一次</label>
+    <select id="backupInterval" class="select-input">${options}</select>
+    <p class="tiny">提醒只在這台裝置上運作，不會上傳任何資料。匯出完成後會自動清除「稍後提醒」，仍請確認檔案實際保存。</p>`;
+}
+
+// ---- 首頁的提醒橫幅 ----------------------------------------------------
+// 掛在既有的 #homeRecurringAlert 下方，不用改 index.html。
+// 只有「從未備份 / 已過期 / 快到期」時顯示；良好或稍後提醒中不打擾。
+
+function renderBackupBanner() {
+  const st = backupStatus();
+  const show = st.level === 'never' || st.level === 'overdue' || st.level === 'soon';
+  const anchor = $('homeRecurringAlert');
+  if (!anchor) return;
+  let bar = $('homeBackupAlert');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'homeBackupAlert';
+    bar.className = 'backup-banner';
+    anchor.insertAdjacentElement('afterend', bar);
+    bar.addEventListener('click', (e) => {
+      if (e.target.closest('[data-backup-now]')) backupJson();
+      if (e.target.closest('[data-backup-snooze]')) snoozeBackupReminder();
+      if (e.target.closest('[data-backup-settings]')) navTo('settings');
+    });
+  }
+  bar.hidden = !show;
+  if (!show) { bar.innerHTML = ''; return; }
+  bar.innerHTML = `
+    <strong>✦ ${esc(backupLevelLabel(st))}：</strong>${esc(backupStatusText(st))}
+    <span class="backup-actions">
+      <button type="button" class="primary-btn" data-backup-now>立即備份</button>
+      ${st.level==='never'?'':'<button type="button" class="secondary-btn" data-backup-snooze>稍後提醒</button>'}
+      <button type="button" class="text-button" data-backup-settings>去設定 →</button>
+    </span>`;
+}
+
+// Local comparison only. Not encryption or a cryptographic authenticity guarantee.
+function backupCanonical(v){
+ if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';
+ if(Array.isArray(v))return '['+v.map(backupCanonical).join(',')+']';
+ return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+backupCanonical(v[k])).join(',')+'}';
+}
+function backupFingerprint(rows){
+ const str=backupCanonical([...rows].sort((a,b)=>String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0));
+ let x=2166136261,y=0x9e3779b9;
+ for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);x=Math.imul(x^c,16777619);y=Math.imul(y^c,2246822519);}
+ return (x>>>0).toString(16).padStart(8,'0')+':'+(y>>>0).toString(16).padStart(8,'0');
+}
+function backupFingerprintRows(store,rows){
+ if(store==='settings')return rows.map(r=>({id:r.id,targetKg:r.targetKg??null,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs),injectionReminder:validateInjectionReminder(r.injectionReminder),backupReminderDays:validBackupDays(r.backupReminderDays)}));
+ // Existing restore validation normalizes optional fields. Missing createdAt is kept deterministic.
+ return rows.map(r=>{try{return validateRecord(store,{...r,createdAt:r.createdAt||'1970-01-01T00:00:00.000Z'});}catch(_){return r;}});
+}
+function backupFingerprints(data){const result={};for(const s of STORE_NAMES)result[s]=backupFingerprint(backupFingerprintRows(s,data[s]||[]));return result;}
+function backupChangesText(){
+ const baseline=validBackupSummary(currentSettings().lastBackupSummary)?.fingerprints;
+ if(!baseline||!STORE_NAMES.every(s=>typeof baseline[s]==='string'))return '尚無完整變動比較基準；下次匯出後會檢查新增、修改與刪除。';
+ const now=backupFingerprints(state),changed=STORE_NAMES.filter(s=>baseline[s]!==now[s]);
+ return changed.length?'有未備份的資料變動：'+changed.map(s=>DATASETS[s]||'設定').join('、')+'。':'與上次匯出內容相比，未偵測到資料變動。';
+}
+let backupBusy=false,storageCheckToken=0;
+async function renderStorageProtection(){
+ const el=$('storageProtectionStatus');if(!el)return;
+ const token=++storageCheckToken;
+ if(!navigator.storage||typeof navigator.storage.persisted!=='function'){el.textContent='此瀏覽器不支援查詢持久儲存。請維持定期備份。';$('requestStorageProtection').disabled=true;return;}
+ try{const yes=await navigator.storage.persisted();if(token!==storageCheckToken)return;el.textContent=yes?'已取得持久儲存保護，可降低自動回收風險；仍需定期備份。':'尚未取得持久儲存保護。可嘗試申請，是否核准由瀏覽器決定。';$('requestStorageProtection').disabled=yes||typeof navigator.storage.persist!=='function';}
+ catch(_){if(token===storageCheckToken){el.textContent='目前無法確認儲存保護狀態；請定期備份。';$('requestStorageProtection').disabled=true;}}
+}
+async function requestStorageProtection(){
+ try{if(typeof navigator.storage?.persist!=='function')throw Error('此瀏覽器不支援申請');const yes=await navigator.storage.persist();toast(yes?'已取得持久儲存保護':'瀏覽器未核准持久儲存；請定期備份');}catch(err){toast('儲存保護申請未完成：'+err.message);}finally{await renderStorageProtection();}
+}
+function backupFileReport(payload,clean){
+ const rows=STORE_NAMES.filter(s=>s!=='settings'),total=rows.reduce((n,s)=>n+clean[s].length,0),counts=rows.map(s=>`${DATASETS[s]} ${clean[s].length} 筆`).join('、');
+ const summary=validBackupSummary(clean.settings.find(r=>r.id==='main')?.lastBackupSummary);
+ const full=summary&&STORE_NAMES.every(s=>typeof summary.fingerprints[s]==='string');
+ let integrity='舊版或沒有完整比較摘要；已通過既有還原格式驗證。';
+ if(full){const current=backupFingerprints(clean),match=STORE_NAMES.every(s=>current[s]===summary.fingerprints[s])&&summary.total===total&&rows.every(s=>summary.counts[s]===clean[s].length);integrity=match?'內容比較摘要吻合。':'內容比較摘要有出入；建議核對原始檔或重新匯出（舊版轉換也可能造成差異）。';}
+ return {total,counts,integrity,exportedAt:typeof payload.exportedAt==='string'&&Number.isFinite(Date.parse(payload.exportedAt))?new Date(payload.exportedAt).toLocaleString('zh-TW'):'未提供'};
+}
+async function inspectBackupFile(file){
+ const result=$('backupCheckResult');if(!file)return;
+ result.textContent='正在本機檢查…';result.hidden=false;
+ try{const {payload,clean}=await readBackupJson(file),report=backupFileReport(payload,clean);result.textContent=`格式檢查通過（未還原任何資料）\n檔案：${file.name}\n匯出時間：${report.exportedAt}\n共 ${report.total} 筆（不含設定）\n${report.counts}\n${report.integrity}\n此檢查不代表檔案可永久保存，也不驗證來源真偽。`;}
+ catch(err){result.textContent='備份檢查未通過：'+err.message+'。目前本機資料未變更。';}
+}
+async function backupJson(){
+ if(backupBusy)return;backupBusy=true;
+ try{
+  const at=recentTime(),payload={app:'slowday',version:1,exportedAt:at,data:{}};
+  for(const s of STORE_NAMES)payload.data[s]=state[s];
+  const settings={...currentSettings(),id:'main',backupReminderDays:validBackupDays(currentSettings().backupReminderDays),lastBackupAt:at,backupSnoozedUntil:null};
+  payload.data.settings=[settings];
+  const summary=backupSummary(at,payload.data);settings.lastBackupSummary=summary;
+  const body=JSON.stringify(payload,null,2);
+  await downloadFile(`KIROKU_完整備份_${localDay()}.json`,body,'application/json;charset=utf-8');
+  await saveSettings({lastBackupAt:at,backupReminderDays:validBackupDays(currentSettings().backupReminderDays),backupSnoozedUntil:null,lastBackupSummary:summary});
+  toast('JSON 已匯出，請確認已存入「檔案」');
+ }catch(err){toast(err.name==='AbortError'?'已取消分享，未完成備份':'備份失敗：'+err.message);}finally{backupBusy=false;}
+}
 async function exportCsv(){try{
  const type=$('csvType').value;if(!CSV_COLS[type])throw Error('資料種類不正確');
  const rows=state[type].map(r=>Object.fromEntries(CSV_COLS[type].map(k=>[k,k==='amountTWD'?String(r.amountCents/100):r[k]??''])));
@@ -555,16 +814,20 @@ function validateRecord(store,r,fromCSV=false){
  if(store==='settings'){
   if(id!=='main')throw Error('設定資料 ID 錯誤');const kg=r.targetKg===null||r.targetKg===''||r.targetKg===undefined?null:asNum(r.targetKg,1,500);
   const at=r.lastBackupAt===null||r.lastBackupAt===undefined?null:truncate(r.lastBackupAt,40);
-  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs),injectionReminder:validateInjectionReminder(r.injectionReminder)};
+  return {id:'main',targetKg:kg,lastBackupAt:at,cardSetupDone:r.cardSetupDone===true,categoryPrefs:cleanCategoryPrefs(r.categoryPrefs),injectionReminder:validateInjectionReminder(r.injectionReminder),backupReminderDays:validBackupDays(r.backupReminderDays),backupSnoozedUntil:validBackupSnooze(r.backupSnoozedUntil),lastBackupSummary:validBackupSummary(r.lastBackupSummary)};
  }
  throw Error('不支援的資料種類');
 }
 function checkUniqueWeights(items){const days=new Set();for(const w of items){if(days.has(w.date))throw Error(`體重日期 ${w.date} 出現重複，請保留每天一筆`);days.add(w.date);}}
-async function importJsonFile(file){
+async function readBackupJson(file){
  if(!file||file.size>10_000_000)throw Error('檔案過大或無法讀取（上限 10 MB）');
- const payload=JSON.parse(await file.text());if(payload.app!=='slowday'||payload.version!==1||!payload.data)throw Error('這不是 KIROKU／慢慢日常的相容 JSON 備份');
+ const payload=JSON.parse(await file.text());if(!payload||typeof payload!=='object'||payload.app!=='slowday'||payload.version!==1||!payload.data||typeof payload.data!=='object'||Array.isArray(payload.data))throw Error('這不是 KIROKU／慢慢日常的相容 JSON 備份');
  const clean={};for(const s of STORE_NAMES){if((payload.data[s]===undefined&&(s==='recurring'||s==='recurringHistory'||s==='cards'||s==='billChecks'||s==='installments'||s==='recipes'||s==='injections'))){clean[s]=[];continue;}if(!Array.isArray(payload.data[s])||payload.data[s].length>50000)throw Error(`${s} 備份格式不正確`);clean[s]=payload.data[s].map(r=>validateRecord(s,r));if(new Set(clean[s].map(r=>r.id)).size!==clean[s].length)throw Error(`${s} 發現重複 ID`);}
  checkUniqueWeights(clean.weights);checkUniqueInjections(clean.injections);
+ return {payload,clean};
+}
+async function importJsonFile(file){
+ const {clean}=await readBackupJson(file);
  const counts=STORE_NAMES.filter(s=>s!=='settings').map(s=>`${DATASETS[s]} ${clean[s].length} 筆`).join('、');
  if(!confirm(`將以備份檔完整取代這台裝置目前的所有紀錄，無法復原！\n\n檔案：${file.name}\n內容：${counts}\n\n確定還原嗎？建議先匯出目前資料。`))return;
  await SlowDB.replaceAll(clean);await ensureDefaultCards();await refresh();toast('已完整還原 JSON 備份 ✓');
@@ -990,6 +1253,9 @@ function setupEvents(){
  }if(['type','method'].includes(e.target.name))refreshCardField();});
  $('editor').addEventListener('click',e=>{if(e.target===$('editor'))closeEditor();});
  $('exportJson').addEventListener('click',backupJson);$('exportCsv').addEventListener('click',exportCsv);
+ $('checkBackupBtn')?.addEventListener('click',()=>$('checkBackupFile')?.click());
+ $('checkBackupFile')?.addEventListener('change',async e=>{try{await inspectBackupFile(e.target.files[0]);}finally{e.target.value='';}});
+ $('requestStorageProtection')?.addEventListener('click',requestStorageProtection);
  $('importJsonBtn').addEventListener('click',()=>$('importJson').click());$('importCsvBtn').addEventListener('click',()=>$('importCsv').click());
  $('importJson').addEventListener('change',async(e)=>{try{await importJsonFile(e.target.files[0]);}catch(err){alert('JSON 還原失敗：'+err.message);}finally{e.target.value='';}});
  $('importCsv').addEventListener('change',async(e)=>{try{await importCsvFile(e.target.files[0]);}catch(err){alert('CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});

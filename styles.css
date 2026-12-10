@@ -171,3 +171,12 @@
 #injectionSection .injection-fields { display:block; width:100%; min-width:0; max-width:100%; }
 #injectionSection .injection-fields > .field { margin-bottom:13px; }
 #injectionSection .injection-fields > .field[hidden] { display:none !important; }
+
+
+/* KIROKU v2.3.0 — local backup reminders */
+.backup-banner{margin-top:10px;border:1px solid #e3cfae;background:#fdf3df;border-radius:14px;padding:13px 14px;font-size:12px;color:#6d5b3f;line-height:1.7}
+.backup-banner .backup-actions{display:flex;gap:8px;margin-top:10px;align-items:center}
+.backup-banner .backup-actions .primary-btn,.backup-banner .backup-actions .secondary-btn{flex:1;min-height:40px}
+.backup-banner[hidden]{display:none}
+#backupReminderCard .field-label{margin-top:14px}
+.backup-banner .backup-actions{flex-wrap:wrap}.backup-banner .backup-actions button{min-width:0;white-space:normal}.backup-banner .backup-actions .text-button{flex:0 0 auto}#backupReminderCard{box-shadow:none;margin-top:12px;padding:12px}#backupReminderCard .button-pair{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}#backupReminderCard .select-input{font-size:16px}.backup-check-result{white-space:pre-wrap;overflow-wrap:anywhere}.backup-move-guide{margin-top:12px}.backup-banner[hidden],.backup-check-result[hidden]{display:none!important}
