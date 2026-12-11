@@ -1,6 +1,6 @@
 /* Offline shell: revisioned asset URLs and fresh precache on installation. */
-const CACHE_NAME='slowday-shell-v2.4.2-20261211';
-const ASSETS=['./','./index.html','./styles.css','./app.js','./db.js','./styles.css?v=2.4.0','./app.js?v=2.4.0','./db.js?v=2.2.2','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const CACHE_NAME='slowday-shell-v2.5.0-20261212';
+const ASSETS=['./','./index.html','./styles.css','./app.js','./db.js','./styles.css?v=2.5.0','./app.js?v=2.5.0','./db.js?v=2.2.2','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(ASSETS.map(p=>new Request(new URL(p,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
