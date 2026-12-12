@@ -222,3 +222,37 @@
 #txHub[hidden],#mealHub[hidden]{display:none!important} #txHub details{margin-top:14px}
 
 .personal-batch-ratios{padding-left:24px;margin:0 0 8px}.personal-batch-ratios input{max-width:90px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--surface);color:var(--ink)}
+
+/* v2.5.1 daily refinement: preserve pinch zoom and keyboard accessibility. */
+button, a, summary, label, [role="button"], input, select, textarea {touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+button, summary, [role="button"], .app-header, .section-title, .page-head {-webkit-user-select:none;user-select:none;}
+input, textarea {-webkit-user-select:text;user-select:text;}
+#main:focus {outline:none;}
+button:focus-visible, a:focus-visible, summary:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {outline:2px solid var(--accent-dark);outline-offset:2px;}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {font-size:max(16px,calc(15px * var(--font-scale,1)))!important;min-width:0;max-width:100%;}
+/* Expand the native summary hit area into card padding without involving form controls. */
+details.card>summary {margin:-19px -19px 0;padding:15px 19px;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:19px;}
+details.card:not([open])>summary {margin-bottom:-19px;}
+details.card[open]>summary {margin-bottom:4px;}
+:root[data-density="compact"] details.card>summary {margin-top:-14px;margin-left:-14px;margin-right:-14px;padding:12px 14px;}
+:root[data-density="compact"] details.card:not([open])>summary {margin-bottom:-14px;}
+details:not(.card)>summary {min-height:40px;padding-top:8px;padding-bottom:8px;}
+details>summary .fold-state-label {font-size:0!important;white-space:nowrap;}
+details>summary .fold-state-label::after, details>summary.fold-simple::after {content:'展開 ⌄';font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;}
+details[open]>summary .fold-state-label::after, details[open]>summary.fold-simple::after {content:'收合 ⌃';}
+summary.fold-simple {display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;}
+summary.fold-simple::-webkit-details-marker {display:none;}
+summary.fold-simple::marker {content:'';}
+#fitdaysSyncCard #personalPaste {margin-top:8px;}
+#fitdaysSyncCard .sync-advanced {margin-top:12px;border-top:1px solid var(--line);padding-top:4px;}
+#fitdaysSyncCard .sync-advanced>summary {font-size:13px;color:var(--muted);}
+#fitdaysPending {margin-top:10px;}
+#fitdaysPending .button-pair {margin-top:10px;}
+.fitdays-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0;}
+.fitdays-metrics>div {display:flex;flex-direction:column;gap:2px;}
+.fitdays-metrics small {font-size:12px;color:var(--muted);}
+.fitdays-metrics strong {font-size:18px;color:var(--ink);}
+#backupSummaryFold>summary,#backupIntervalFold>summary {font-size:13px;}
+
+/* Fast taps on blank app chrome should also retain the current zoom. */
+.app-shell,.editor {touch-action:manipulation;}

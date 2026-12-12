@@ -412,7 +412,7 @@ function renderWeight(){
 function renderSettings(){
  const settings=currentSettings();$('lastBackup').textContent=backupDaysSince(settings.lastBackupAt)!==null?`上次匯出紀錄：${new Date(settings.lastBackupAt).toLocaleString('zh-TW')}`:'尚未建立完整備份';
  renderBackupReminder();renderStorageProtection();
- if($('backupRuntimeVersion'))$('backupRuntimeVersion').textContent='程式 v2.5.0 · PERSONAL EDITION 已載入';
+ if($('backupRuntimeVersion'))$('backupRuntimeVersion').textContent='程式 v2.5.1 · DAILY REFINEMENT 已載入';
  const installed=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
  $('installStatus').textContent=installed?'✓ 目前正在主畫面 App 模式使用':'目前為瀏覽器模式；建議在 Safari 選擇「加入主畫面」';
 }
@@ -693,17 +693,17 @@ function renderBackupReminder() {
   }
   const s = currentSettings();
   const options = BACKUP_REMINDER_OPTIONS.map((d) => `<option value="${d}" ${validBackupDays(s.backupReminderDays) === d ? 'selected' : ''}>${d} 天</option>`).join('');
-  const intervalOpen=card.querySelector("details")?.open;
+  const intervalOpen=card.querySelector("#backupIntervalFold")?.open; const summaryOpen=card.querySelector("#backupSummaryFold")?.open;
   card.innerHTML = `
     <div class="row-split"><strong>備份狀態</strong><span class="${backupLevelClass(st)}">${esc(backupLevelLabel(st))}</span></div>
     <p class="hint">${esc(backupStatusText(st))}</p>
-    <p class="hint">${esc(backupSummaryText())}</p>
+    <details id="backupSummaryFold" class="compact-tools" ${summaryOpen?'open':''}><summary>${s.lastBackupSummary?`上次備份 ${esc(s.lastBackupSummary.total)} 筆`:'上次備份明細'}</summary><p class="hint">${esc(backupSummaryText())}</p></details>
     <p class="hint" id="backupChanges">${esc(backupChangesText())}</p>
     <div class="button-pair">
       <button type="button" class="primary-btn" id="backupNowBtn">立即備份 JSON</button>
       ${st.level==='never'||st.level==='ok'?'':`<button type="button" class="secondary-btn" id="backupSnoozeBtn">稍後提醒（${BACKUP_SNOOZE_DAYS} 天後）</button>`}
     </div>
-    <details class="compact-tools" ${intervalOpen?'open':''}><summary>備份提醒頻率</summary><label class="field-label" for="backupInterval">每幾天提醒一次</label>
+    <details id="backupIntervalFold" class="compact-tools" ${intervalOpen?'open':''}><summary>備份提醒頻率</summary><label class="field-label" for="backupInterval">每幾天提醒一次</label>
     <select id="backupInterval" class="select-input">${options}</select>
     <p class="tiny">提醒只在這台裝置上運作，不會上傳任何資料。匯出完成後會自動清除「稍後提醒」，仍請確認檔案實際保存。</p></details>`;
 }
@@ -981,7 +981,7 @@ function fitdaysFromCSV(src){
  const entries=parsed.rows.map((row,i)=>{try{const obj={};for(const [key,column] of Object.entries(nameMap))if(column)obj[key]=row[column];return fitdaysFromJSON(obj);}catch(err){throw Error(`CSV 第 ${i+2} 行：${err.message}`);}});
  return entries;
 }
-async function saveFitdaysRecords(records){
+async function saveFitdaysRecords(records,previewConfirmed=false){
  if(!Array.isArray(records)||!records.length)throw Error('沒有可匯入的資料');
  if(records.length>20000)throw Error('一次最多 20,000 筆');
  // Same-day last row wins. Preserve existing IDs so no duplicate day is created.
@@ -989,7 +989,7 @@ async function saveFitdaysRecords(records){
  const existing=new Map(state.weights.map(w=>[w.date,w]));
  const overwrite=[...rows.keys()].filter(d=>existing.has(d)).length;const diffFields={kg:'體重',bodyFatPct:'體脂率',bmi:'BMI',leanBodyMassKg:'淨體重',muscleKg:'肌肉量',waterPct:'體水分'};const differences=[...rows.values()].filter(x=>existing.has(x.date)).map(x=>{const old=existing.get(x.date),changes=Object.entries(diffFields).filter(([k])=>x[k]!=null&&x[k]!==old[k]).map(([k,label])=>`${label} ${old[k]??'—'} → ${x[k]}`);return changes.length?x.date+'：'+changes.join('、'):'';}).filter(Boolean).slice(0,8).join('\n');
  const question=`準備匯入 ${rows.size} 天 FITDAYS／Apple 健康紀錄。\n其中 ${overwrite} 天已有資料，會保留原 ID，更新體重與本次提供的身體數據（其他既有欄位保留）。\n\n請確認日期與數字是否正確；建議先在「設定」備份。確定匯入嗎？${differences?'\n\n本次數據差異（最多顯示 8 天）：\n'+differences:''}`;
- if(!confirm(question))return false;
+ if((!previewConfirmed||overwrite>0||rows.size>1)&&!confirm(question))return false;
  const items=[...rows.values()].map(x=>{const old=existing.get(x.date);return {...old,...x,id:old?.id||idNew(),createdAt:old?.createdAt||recentTime(),source:'fitdays-import'};});
  await SlowDB.putMany([...items.map(x=>['weights',x]),['settings',{...currentSettings(),fitdaysLastAt:recentTime()}]]);await refresh();
  $('fitdaysSyncStatus').textContent=`已匯入 ${items.length} 天，更新 ${overwrite} 天；最近一次：${new Date().toLocaleString('zh-TW')}`;
@@ -1140,56 +1140,43 @@ function clearAIPhoto(){
  aiPhotoFile=null;$('aiPhotoInput').value='';$('aiPhotoPreview').removeAttribute('src');$('aiPhotoArea').hidden=true;
 }
 
-function setPasteHint(message,isError=false){
- const el=$('fitdaysPasteHint');el.textContent=message;el.classList.toggle('paste-hint-warning',isError);
-}
+let fitdaysImportBusy=false,fitdaysPasteBusy=false;
+function setPasteHint(message,isError=false){const el=$('fitdaysPasteHint');el.textContent=message;el.hidden=!message;el.classList.toggle('paste-hint-warning',isError);}
+function clearFitdaysPending(){ $('fitdaysSyncText').value='';$('fitdaysManual').hidden=true;$('fitdaysPending').hidden=true;$('fitdaysJsonPreview').hidden=true;$('importHealthText').disabled=true;setPasteHint(''); }
 function previewFitdaysPaste(){
  const el=$('fitdaysJsonPreview'),src=$('fitdaysSyncText').value;
- if(!src.trim()){el.className='sync-preview';el.textContent='尚未貼上資料。匯入前會在這裡顯示日期、體重與是否覆蓋舊紀錄。';return;}
+ $('importHealthText').disabled=true;el.hidden=!src.trim();
+ if(!src.trim()){el.className='sync-preview';el.textContent='';return false;}
  try{
-  const records=readFitdaysPaste(src),byDate=new Map();for(const row of records)byDate.set(row.date,row);
+  const records=readFitdaysPaste(src),byDate=new Map();for(const row of records)byDate.set(row.date,{...(byDate.get(row.date)||{}),...row});
   const rows=[...byDate.values()].sort((a,b)=>b.date.localeCompare(a.date));
   const overwrite=rows.filter(x=>state.weights.some(w=>w.date===x.date)).length;
-  let summary=rows.length===1?`資料預覽：${rows[0].date}・${numFmt(rows[0].kg)} kg${rows[0].bodyFatPct!=null?'・體脂 '+numFmt(rows[0].bodyFatPct)+'%':''}${rows[0].bmi!=null?'・BMI '+numFmt(rows[0].bmi):''}${rows[0].leanBodyMassKg!=null?'・淨體重 '+numFmt(rows[0].leanBodyMassKg)+'kg':''}`:
-    `資料預覽：${rows.length} 天（${rows[rows.length-1].date} ～ ${rows[0].date}）`;
-  if(overwrite)summary+=`。已有 ${overwrite} 天紀錄，確認後將更新`;
-  else summary+='。目前沒有相同日期紀錄';
-  if(rows.length===1&&rows[0].date<addDays(localDay(),-7))summary+='。請注意：量測日期是較早的日期';
-  el.className='sync-preview sync-preview-ok';el.textContent=summary;
- }catch(err){el.className='sync-preview sync-preview-warning';el.textContent='尚無法匯入：'+err.message;}
+  const fields=[['kg','體重',' kg'],['bodyFatPct','體脂','%'],['bmi','BMI',''],['leanBodyMassKg','淨體重',' kg']];
+  let html=rows.length===1?`<strong>${esc(rows[0].date)} · 待確認匯入</strong><div class="fitdays-metrics">${fields.filter(([k])=>rows[0][k]!=null).map(([k,n,u])=>`<div><small>${n}</small><strong>${esc(numFmt(rows[0][k]))}${u}</strong></div>`).join('')}</div>`:`<strong>${rows.length} 天待確認匯入</strong><p>${esc(rows[rows.length-1].date)} ～ ${esc(rows[0].date)}</p>`;
+  if(overwrite)html+=`<p class="tiny">已有 ${overwrite} 天紀錄，匯入前會再次確認更新。</p>`;
+  if(rows[0].date<localDay())html+='<p class="tiny">注意：最新量測並非今天。</p>';
+  el.className='sync-preview sync-preview-ok';el.innerHTML=html;$('importHealthText').disabled=fitdaysImportBusy;return true;
+ }catch(err){el.className='sync-preview sync-preview-warning';el.textContent='尚無法匯入：'+err.message;return false;}
 }
-function focusHealthPaste(){
- const area=$('fitdaysSyncText');
- // Select old data so the user can replace it with a single native Paste action.
- area.focus();area.select();area.scrollIntoView({block:'center',behavior:'smooth'});
- setPasteHint('已選取文字欄位。請在欄位上點一下或長按，使用 iPhone 選單中的「貼上」；若已有舊資料，貼上時會取代它。');
-}
+function focusHealthPaste(){const area=$('fitdaysSyncText');$('fitdaysPending').hidden=false;$('fitdaysManual').hidden=false;area.focus();area.select();setPasteHint('請長按文字欄位，選擇「貼上」。');}
 async function pasteHealthClipboard(){
+ if(fitdaysPasteBusy||fitdaysImportBusy)return;fitdaysPasteBusy=true;$('personalPaste').disabled=true;
  const area=$('fitdaysSyncText');
- try{
-  if(!navigator.clipboard?.readText)throw Error('clipboard unavailable');
-  // Directly invoked by the user's click; Safari may show its own Paste authorization UI.
-  const value=await navigator.clipboard.readText();
-  if(!value.trim())throw Error('empty clipboard');
-  area.value=value;previewFitdaysPaste();
-  setPasteHint('已取得剪貼簿文字。請核對下方日期與公斤數，再決定是否匯入。');
- }catch(err){
-  focusHealthPaste();
-  setPasteHint('iPhone 限制直接讀取剪貼簿：已選取欄位。請點一下／長按欄位，選擇「貼上」，不要再次按快速貼上。',true);
- }
+ try{if(!navigator.clipboard?.readText)throw Error('clipboard unavailable');const value=await navigator.clipboard.readText();if(!value.trim())throw Error('empty clipboard');area.value=value;$('fitdaysPending').hidden=false;$('fitdaysManual').hidden=true;setPasteHint('');if(!previewFitdaysPaste()){$('fitdaysManual').hidden=false;setPasteHint('請檢查或重新貼上捷徑資料。',true);}}
+ catch(err){focusHealthPaste();setPasteHint('無法直接讀取剪貼簿，請長按欄位手動貼上。',true);}
+ finally{fitdaysPasteBusy=false;$('personalPaste').disabled=false;}
 }
 async function importFitdaysText(){
- try{
-  const records=readFitdaysPaste($('fitdaysSyncText').value);
-  const saved=await saveFitdaysRecords(records);
-  if(saved){$('fitdaysSyncText').value='';previewFitdaysPaste();setPasteHint('已匯入成功，舊 JSON 已清空。下次請重新執行捷徑，貼上新的量測資料。');}
- }catch(err){alert('FITDAYS／Apple 健康匯入失敗：'+err.message);previewFitdaysPaste();}
+ if(fitdaysImportBusy||fitdaysPasteBusy)return;fitdaysImportBusy=true;$('importHealthText').disabled=true;$('clearHealthText').disabled=true;$('personalPaste').disabled=true;
+ try{const records=readFitdaysPaste($('fitdaysSyncText').value);const saved=await saveFitdaysRecords(records,true);if(saved){clearFitdaysPending();$('personalSyncDetails').open=false;}}
+ catch(err){alert('FITDAYS／Apple 健康匯入失敗：'+err.message);}
+ finally{fitdaysImportBusy=false;$('clearHealthText').disabled=false;$('personalPaste').disabled=false;previewFitdaysPaste();}
 }
 async function importFitdaysCsvFile(file){
  if(!file)throw Error('請選取 CSV 檔案');if(file.size>10_000_000)throw Error('CSV 檔案不能超過 10 MB');
  if(!file.name.toLowerCase().endsWith('.csv'))throw Error('請先將 Excel／Numbers 檔案轉存為 CSV');
  const s=await file.text();if(s.slice(0,2)==='PK')throw Error('這是 Excel 檔案，不是真正的 CSV。請先用 Numbers 匯出 CSV');
- return saveFitdaysRecords(fitdaysFromCSV(s));
+ const saved=await saveFitdaysRecords(fitdaysFromCSV(s));if(saved){clearFitdaysPending();$('personalSyncDetails').open=false;}return saved;
 }
 // v2.0: local-only extensions. Optional nutrition values remain absent when unknown.
 const MACROS=[['carbG','碳水化合物'],['fatG','脂肪'],['sugarG','糖'],['fiberG','膳食纖維']];
@@ -1358,12 +1345,11 @@ function setupEvents(){
  $('aiFillMeal').addEventListener('click',fillAIMeal);
  $('aiClearText').addEventListener('click',()=>{$('aiResultText').value='';setAIPreview();toast('只清除 AI 待填內容，沒有刪除任何正式紀錄');});
  $('importHealthText').addEventListener('click',importFitdaysText);
- $('pasteHealthClipboard').addEventListener('click',pasteHealthClipboard);
  $('focusHealthPaste').addEventListener('click',focusHealthPaste);
  $('fitdaysSyncText').addEventListener('input',previewFitdaysPaste);
- $('clearHealthText').addEventListener('click',()=>{$('fitdaysSyncText').value='';previewFitdaysPaste();setPasteHint('已清除欄位中的文字，原本已儲存的體重紀錄不受影響。');});
+ $('clearHealthText').addEventListener('click',clearFitdaysPending);
  $('importFitdaysCsvBtn').addEventListener('click',()=>$('fitdaysCsvFile').click());
- $('fitdaysCsvFile').addEventListener('change',async(e)=>{try{await importFitdaysCsvFile(e.target.files[0]);}catch(err){alert('FITDAYS CSV 匯入失敗：'+err.message);}finally{e.target.value='';}});
+ $('fitdaysCsvFile').addEventListener('change',async(e)=>{if(fitdaysImportBusy||fitdaysPasteBusy){e.target.value='';return;}fitdaysImportBusy=true;$('personalPaste').disabled=true;$('importHealthText').disabled=true;try{await importFitdaysCsvFile(e.target.files[0]);}catch(err){alert('FITDAYS CSV 匯入失敗：'+err.message);}finally{e.target.value='';fitdaysImportBusy=false;$('personalPaste').disabled=false;previewFitdaysPaste();}});
  window.addEventListener('online',updateNetwork);window.addEventListener('offline',updateNetwork);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){rollover();runAutoRecurring().then(refresh).catch(err=>console.warn('固定收支同步失敗',err));}});
 }
@@ -1428,7 +1414,7 @@ function groupHome(){const page=$('page-home');if($('personalHomeGroups'))return
 function renderHomePrefs(){groupHome();const p=personal();for(const k of p.order){const el=$('personal-home-'+k);if(el){el.hidden=p.hidden.includes(k);$('personalHomeGroups').append(el);}}const due=$('personalDue');if(due){const bills=state.billChecks.filter(b=>Number.isSafeInteger(b.paidCents)&&b.paidCents<b.actualCents).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));due.innerHTML=bills.length?bills.slice(0,6).map(b=>`<button class="compact-daily-row" type="button" data-bill-card="${esc(b.cardId)}" data-bill-month="${esc(b.month)}"><span>${esc(cardFor(b.cardId)?cardLabel(cardFor(b.cardId)):'信用卡')} · ${esc(b.dueDate||b.month)}</span><strong>${fmtMoney(b.actualCents-(b.paidCents||0))}</strong></button>`).join(''):'<p class="hint">沒有已標記待繳的帳單；未填繳款狀態的舊帳單請另行核對。</p>';}
  const list=$('personalHomeList');list.replaceChildren();for(const [i,k] of p.order.entries()){const row=document.createElement('div');row.className='row-split';const label=document.createElement('label');label.className='check-row';const check=document.createElement('input');check.type='checkbox';check.checked=!p.hidden.includes(k);check.disabled=['backup','injection'].includes(k);check.onchange=()=>changePersonal({hidden:check.checked?p.hidden.filter(x=>x!==k):[...p.hidden,k]});label.append(check,HOME_KEYS[k]);row.append(label);for(const n of [-1,1]){const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=n<0?'↑':'↓';b.disabled=i+n<0||i+n>=p.order.length;b.onclick=()=>{const o=[...p.order];[o[i],o[i+n]]=[o[i+n],o[i]];changePersonal({order:o});};row.append(b);}list.append(row);}}
 function renderPersonal(){const p=personal();$('personalFont').value=p.font;$('personalDensity').value=p.density;$('personalPrivacy').checked=p.privacy;$('personalBasis').value=p.basis;$('personalSplit').checked=p.split;$('personalInjection').checked=p.injectionMarks;$('personalInjectionLegend').hidden=activeBodyMetric!=='weight'||!p.injectionMarks;for(const b of $('personalThemes').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.theme===p.theme));renderHomePrefs();renderFitState();renderGoal();renderDining();renderGlobalSearch();renderQuota();}
-function renderFitState(){const w=state.weights.find(x=>x.date===localDay()),at=currentSettings().fitdaysLastAt;const el=$('personalFitdays');el.textContent=(w?(w.source==='fitdays-import'?'今日已有 FITDAYS 匯入紀錄':'今日已有體重紀錄（來源未標記為 FITDAYS）'):'今日尚未記錄體重')+(at?' · 最近匯入 '+new Date(at).toLocaleString('zh-TW'):'');}
+function renderFitState(){const w=state.weights.find(x=>x.date===localDay()),at=currentSettings().fitdaysLastAt,done=w?.source==='fitdays-import';const el=$('personalFitdays');el.textContent=(done?'✓ 今日已同步':w?'今日已有體重紀錄（來源未標記）':'今日尚未匯入')+(at?' · 最近匯入 '+new Date(at).toLocaleString('zh-TW'):'');$('personalPaste').textContent=done?'再次匯入':'貼上捷徑資料';$('personalPaste').classList.toggle('secondary-btn',done);$('personalPaste').classList.toggle('primary-btn',!done);}
 function renderGoal(){const s=currentSettings(),w=latestWeight(),el=$('personalGoalContent');if(!w||!Number.isFinite(s.startKg)||!Number.isFinite(s.targetKg)||s.startKg===s.targetKg){el.innerHTML='<p class="hint">設定起始與目標體重後顯示進度。</p><button type="button" class="text-button" data-add="target">設定目標 →</button>';return;}const progress=(w.kg-s.startKg)/(s.targetKg-s.startKg)*100;el.innerHTML=`<div class="row-split"><span>起始 ${numFmt(s.startKg)} kg → 目標 ${numFmt(s.targetKg)} kg</span><strong>${Math.round(Math.max(0,Math.min(100,progress)))}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${Math.max(0,Math.min(100,progress))}%"></div></div><p class="hint">目前 ${numFmt(w.kg)} kg · 與起始差 ${numFmt(w.kg-s.startKg)} kg · 與目標差 ${numFmt(Math.abs(w.kg-s.targetKg))} kg</p><button type="button" class="text-button" data-add="target">修改起始與目標 →</button>`;}
 function renderDining(){const m=state.month,meals=state.meals.filter(x=>x.date.startsWith(m)),tx=state.transactions.filter(t=>t.date.startsWith(m)&&t.type==='expense'),food=tx.filter(t=>/餐飲|飲料|咖啡|食物|外食/.test(t.category)),linked=new Set(meals.map(x=>x.linkedTxId).filter(Boolean)),match=tx.filter(t=>linked.has(t.id)),bevs=meals.filter(x=>x.slot==='咖啡／手搖飲');$('personalDiningContent').innerHTML=`<p class="hint">${esc(m)} · 分類含餐飲、飲料、咖啡、食物、外食；與飲食連結資料另計，不重複加總。</p><div class="row-split"><span>餐飲類支出</span><strong>${fmtMoney(sumCents(food))}</strong></div><div class="row-split"><span>已連結支出（${match.length} 筆）</span><strong>${fmtMoney(sumCents(match))}</strong></div><div class="row-split"><span>平均每筆已連結支出</span><strong>${match.length?fmtMoney(sumCents(match)/match.length):'—'}</strong></div><p class="hint">飲食 ${meals.length} 筆 · 咖啡／手搖飲 ${bevs.length} 筆（不是杯數）</p>`;}
 function renderGlobalSearch(){const q=$('personalQuery').value.trim().toLocaleLowerCase();const el=$('personalResults');if(!q){el.textContent='輸入關鍵字即可搜尋本機紀錄。';return;}const rows=[...state.transactions.map(r=>({r,type:'tx',name:r.title,more:r.category+' '+r.note+' '+r.date})),...state.meals.map(r=>({r,type:'meal',name:r.name,more:r.portion+' '+r.date})),...state.favorites.map(r=>({r,type:'favorite',name:r.name,more:r.portion})),...state.recipes.map(r=>({r,type:'recipe',name:r.name,more:r.ingredients.map(i=>i.name).join(' ')}))].filter(x=>(x.name+' '+x.more).toLocaleLowerCase().includes(q));el.innerHTML=`<p class="hint">${rows.length} 筆 · 最多顯示 40 筆</p>`+rows.slice(0,40).map(x=>`<button type="button" class="compact-daily-row" data-edit="${x.type}:${esc(x.r.id)}"><span>${esc(x.name)}</span><small>${({tx:'收支',meal:'飲食',favorite:'常用',recipe:'食譜'})[x.type]} ${esc(x.r.date||'')}</small></button>`).join('');}
@@ -1454,7 +1440,22 @@ function openTxHub(type,date){txHubType=type||'expense';txHubDate=date;state.edi
 function decorateTxForm(){const top=document.createElement('div');top.className='v2-chips';const back=document.createElement('button');back.type='button';back.className='text-button';back.textContent='其他新增方式（常用收支／AI 收據）';back.onclick=()=>{if(($('f-title').value||$('f-amount').value)&&!confirm('返回新增方式會放棄目前未儲存的收支表單，確定？'))return;const date=$('f-date').value;openTxHub(getF($('entryForm'),'type'),date);};if(!state.editor?.id){top.append(back);$('modalFields').prepend(top);}const cats=document.createElement('div');cats.className='v2-chips';const draw=()=>{cats.replaceChildren();for(const o of [...$('f-category').options].slice(0,6)){const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=o.text;b.onclick=()=>{$('f-category').value=o.value;};cats.append(b);}};$('f-category').after(cats);draw();$('entryForm').querySelectorAll('[name=type]').forEach(x=>x.addEventListener('change',()=>setTimeout(draw,0)));const methods=document.createElement('div');methods.className='v2-chips';for(const m of PAYMENT_METHODS){const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=m;b.onclick=()=>{$('f-method').value=m;$('f-method').dispatchEvent(new Event('change',{bubbles:true}));};methods.append(b);}$('f-method').after(methods);}
 function rollover(){const now=localDay();if(now===personalDate)return;const prev=personalDate;personalDate=now;if(state.day===prev)state.day=now;if(state.moneyDay===prev){state.moneyDay=now;state.month=now.slice(0,7);}renderAll();updateAITarget();}
 function readFold(key){try{return localStorage.getItem('kiroku-dynamic-fold-'+key)==='1';}catch(_){return false;}}
-function setupPersonal(){document.addEventListener('toggle',e=>{const d=e.target;if(!d?.matches?.('details[data-card-panel],details[data-plan]')||!d.isConnected)return;const key=d.dataset.cardPanel?'card-'+d.dataset.cardPanel:'plan-'+d.dataset.plan;try{localStorage.setItem('kiroku-dynamic-fold-'+key,d.open?'1':'0');}catch(_){}},true);for(const t of PERSONAL_THEMES){const b=document.createElement('button');b.type='button';b.dataset.theme=t[0];b.className='theme-choice';b.innerHTML=`<span class="theme-swatches"><i style="background:${t[3]}"></i><i style="background:${t[4]}"></i><i style="background:${t[5]}"></i></span>${t[1]}`;b.onclick=()=>changePersonal({theme:t[0]});$('personalThemes').append(b);}for(const [id,k,cb] of [['personalFont','font'],['personalDensity','density'],['personalPrivacy','privacy',true],['personalBasis','basis'],['personalSplit','split',true],['personalInjection','injectionMarks',true]])$(id).onchange=()=>changePersonal({[k]:cb?$(id).checked:$(id).value});$('personalQuery').oninput=renderGlobalSearch;for(const [sel,dest] of [['.hero-money','money'],['.hero-food','food']]){const el=document.querySelector(sel);if(!el)continue;el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',dest==='money'?'查看今日收支':'查看今日飲食');const jump=()=>{if(dest==='money')changeMoneyDay(localDay());else changeFoodDay(localDay());navTo(dest);};el.onclick=jump;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();jump();}};}$('personalPaste').onclick=()=>{$('personalSyncDetails').open=true;pasteHealthClipboard();};$('personalSyncOpen').onclick=()=>{$('personalSyncDetails').open=!$('personalSyncDetails').open;};$('personalReceiptHost').append($('gemini-receipt'));$('personalTxManual').onclick=()=>openEditor('tx',null,{defaultType:txHubType,defaultDate:txHubDate});$('personalTxList').onclick=e=>{const b=e.target.closest('[data-personal-tx]');if(!b)return;const r=state.transactions.find(x=>x.id===b.dataset.personalTx);if(r)openEditor('tx',null,{copyDraft:{...r,date:txHubDate}});};const chips=document.createElement('div');chips.className='v2-chips';for(const text of ['吃完整份','飯吃一半','無糖','醬料另放']){const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=text;b.onclick=()=>{$('hubText').value=($('hubText').value.trim()+' '+text).trim();renderHubMatches();persistHub();};chips.append(b);}$('hubText').after(chips);for(const id of ['hubText','hubBasis','hubSplit'])$(id).addEventListener(id==='hubText'?'input':'change',persistHub);$('entryForm').addEventListener('change',e=>{if(e.target.name==='date'&&$('f-existingExpense')){const old=$('f-existingExpense').closest('details');const holder=document.createElement('div');holder.innerHTML=existingExpenseField(e.target.value);holder.firstElementChild.open=old.open;old.replaceWith(holder.firstElementChild);}});$('entryForm').addEventListener('input',()=>{if(hubActive){const it=hubActive;rememberHubEdits();hubActive=it;}});window.addEventListener('pagehide',()=>{if(hubActive){const it=hubActive;rememberHubEdits();hubActive=it;}persistHub();});restoreHub();const details=[...document.querySelectorAll('main details')];for(const [i,d] of details.entries()){const key='kiroku-fold-v1-'+(d.id||i);try{const v=localStorage.getItem(key);if(v!==null)d.open=v==='1';}catch(_){}d.addEventListener('toggle',()=>{try{localStorage.setItem(key,d.open?'1':'0');}catch(_){}});}setInterval(rollover,30000);}
+function setupPersonal(){document.addEventListener('toggle',e=>{const d=e.target;if(!d?.matches?.('details[data-card-panel],details[data-plan]')||!d.isConnected)return;const key=d.dataset.cardPanel?'card-'+d.dataset.cardPanel:'plan-'+d.dataset.plan;try{localStorage.setItem('kiroku-dynamic-fold-'+key,d.open?'1':'0');}catch(_){}},true);for(const t of PERSONAL_THEMES){const b=document.createElement('button');b.type='button';b.dataset.theme=t[0];b.className='theme-choice';b.innerHTML=`<span class="theme-swatches"><i style="background:${t[3]}"></i><i style="background:${t[4]}"></i><i style="background:${t[5]}"></i></span>${t[1]}`;b.onclick=()=>changePersonal({theme:t[0]});$('personalThemes').append(b);}for(const [id,k,cb] of [['personalFont','font'],['personalDensity','density'],['personalPrivacy','privacy',true],['personalBasis','basis'],['personalSplit','split',true],['personalInjection','injectionMarks',true]])$(id).onchange=()=>changePersonal({[k]:cb?$(id).checked:$(id).value});$('personalQuery').oninput=renderGlobalSearch;for(const [sel,dest] of [['.hero-money','money'],['.hero-food','food']]){const el=document.querySelector(sel);if(!el)continue;el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',dest==='money'?'查看今日收支':'查看今日飲食');const jump=()=>{if(dest==='money')changeMoneyDay(localDay());else changeFoodDay(localDay());navTo(dest);};el.onclick=jump;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();jump();}};}$('personalPaste').onclick=pasteHealthClipboard;$('personalReceiptHost').append($('gemini-receipt'));$('personalTxManual').onclick=()=>openEditor('tx',null,{defaultType:txHubType,defaultDate:txHubDate});$('personalTxList').onclick=e=>{const b=e.target.closest('[data-personal-tx]');if(!b)return;const r=state.transactions.find(x=>x.id===b.dataset.personalTx);if(r)openEditor('tx',null,{copyDraft:{...r,date:txHubDate}});};const chips=document.createElement('div');chips.className='v2-chips';for(const text of ['吃完整份','飯吃一半','無糖','醬料另放']){const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=text;b.onclick=()=>{$('hubText').value=($('hubText').value.trim()+' '+text).trim();renderHubMatches();persistHub();};chips.append(b);}$('hubText').after(chips);for(const id of ['hubText','hubBasis','hubSplit'])$(id).addEventListener(id==='hubText'?'input':'change',persistHub);$('entryForm').addEventListener('change',e=>{if(e.target.name==='date'&&$('f-existingExpense')){const old=$('f-existingExpense').closest('details');const holder=document.createElement('div');holder.innerHTML=existingExpenseField(e.target.value);holder.firstElementChild.open=old.open;old.replaceWith(holder.firstElementChild);}});$('entryForm').addEventListener('input',()=>{if(hubActive){const it=hubActive;rememberHubEdits();hubActive=it;}});window.addEventListener('pagehide',()=>{if(hubActive){const it=hubActive;rememberHubEdits();hubActive=it;}persistHub();});restoreHub();const details=[...document.querySelectorAll('main details')];for(const [i,d] of details.entries()){if(d.id==='personalSyncDetails'||d.id==='fitdaysHelp')continue;const key='kiroku-fold-v1-'+(d.id||d.dataset.foldKey||i);try{const v=localStorage.getItem(key);if(v!==null)d.open=v==='1';}catch(_){}d.addEventListener('toggle',()=>{try{localStorage.setItem(key,d.open?'1':'0');}catch(_){}});}setInterval(rollover,30000);setupRefinement();}
+function setupRefinement(){
+ document.addEventListener('click',e=>{
+  const t=e.target;if(!(t instanceof Element))return;
+  let summary=t.closest('summary');let detail=summary?.parentElement;
+  if(!summary&&t.matches('details')){detail=t;summary=detail.querySelector(':scope > summary');if(!summary||e.clientY>summary.getBoundingClientRect().bottom+2)return;}
+  if(!summary||detail?.tagName!=='DETAILS'||t.closest('button,a,input,select,textarea,label'))return;
+  const wasOpen=detail.open;
+  if(t===detail){detail.open=!detail.open;}
+  if(wasOpen)requestAnimationFrame(()=>{if(!detail.open&&summary.isConnected&&summary.getBoundingClientRect().top<8)summary.scrollIntoView({block:'start',behavior:'instant'});});
+ });
+ // Native summary supplies keyboard access. Hide only legacy static disclosure labels, preserve counts and other status text.
+ const mark=()=>{for(const s of document.querySelectorAll('details > summary')){for(const sp of s.children)if(sp.tagName==='SPAN'&&/^展開\s*[⌄⌃▼▾]?\s*$/.test(sp.textContent.trim())){sp.classList.add('fold-state-label');sp.setAttribute('aria-hidden','true');}if(!s.querySelector('.fold-state-label,.budget-toggle')&&!s.classList.contains('ai-card-summary')&&!s.closest('.bank-card')&&!s.querySelector('span,button,a,input'))s.classList.add('fold-simple');}};
+ mark();let scheduled=false;new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;mark();});}).observe(document.body,{childList:true,subtree:true});
+}
+
 
 boot();
 // Expose pure calculation helpers for local smoke tests only. No private records exposed.
