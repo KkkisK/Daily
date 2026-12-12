@@ -272,3 +272,30 @@ summary.fold-simple::marker {content:'';}
 .editor .saved-portion{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;}
 .saved-scale{display:flex;flex-wrap:wrap;gap:6px;}.saved-scale button{flex:1 1 65px;min-height:44px;}
 @supports not (height:1dvh){.editor{max-height:min(85vh,850px);}}
+
+/* v2.5.3 — semantic widths, one visible save control, local coverage. */
+.editor .form-grid:has(> .field > #f-amount):has(> .field > #f-category){grid-template-columns:minmax(0,2fr) minmax(0,3fr);}
+.editor .form-grid>.field:has(>input:is([type=date],[type=month],[type=time],[type=datetime-local])),
+.editor .form-grid>.field:has(>textarea),.editor .form-grid>.field:has(>#f-title),.editor .form-grid>.field:has(>#f-name){grid-column:1/-1;}
+.editor .field,.editor .form-grid>label{min-width:0;overflow-wrap:anywhere;}
+.editor .category-suggestion{margin-top:5px;font-size:13px;line-height:1.4;}
+.editor .category-suggestion button{max-width:100%;white-space:normal;text-align:left;min-height:44px;}
+.editor .v2-chips{flex-wrap:wrap;min-width:0;}
+.editor .v2-chips button{white-space:normal;overflow-wrap:anywhere;min-width:44px;min-height:44px;}
+.editor .saved-portion h3{margin:0 0 6px;font-size:15px;}
+.editor .saved-scale,.editor .hub-scale{display:flex;flex-wrap:wrap;gap:6px;}
+.editor .saved-scale button,.editor .hub-scale button{flex:1 1 65px;min-width:60px;min-height:44px;white-space:nowrap;}
+.editor .portion-advanced{border-top:1px solid var(--line);padding-top:4px;margin-top:8px;}
+.editor .portion-advanced>summary{font-size:13px;color:var(--muted);}
+.editor .personal-float-save,.editor:has(input:focus,textarea:focus,select:focus) .personal-float-save{position:sticky;margin:-46px 0 0 auto;bottom:calc(8px + env(safe-area-inset-bottom));}
+.editor .personal-float-save.float-inactive{visibility:hidden;pointer-events:none;}
+.coverage{margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid var(--line);}
+.coverage-row{display:grid;grid-template-columns:42px minmax(0,1fr) 36px;align-items:center;gap:6px;margin:6px 0;font-size:12px;}
+.coverage-row>strong{text-align:right;font-variant-numeric:tabular-nums;}
+.coverage-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;}
+.coverage-day{display:grid;place-items:center;min-width:0;min-height:22px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:10px;}
+.coverage-day.has-record{background:var(--accent-dark);color:white;border-color:var(--accent-dark);}
+@media(max-width:355px){.editor .form-grid:has(>.field>#f-amount):has(>.field>#f-category){grid-template-columns:minmax(0,1fr);}.editor .form-grid:has(>.field>#f-amount):has(>.field>#f-category)>.field{grid-column:1/-1;}}
+
+/* v2.5.4 — recipe writing and explicit zero-activity days. */
+.recipe-writing-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.recipe-writing-head label{margin:0}.recipe-writing-head button{min-height:44px;white-space:nowrap}.editor #f-instructions{display:block;min-height:180px;line-height:1.65;resize:vertical;scroll-margin-top:12px;max-width:100%;}.editor #f-instructions.recipe-writing-large{min-height:270px}.recipe-link-row{display:flex;align-items:center;gap:8px;margin:8px 0;min-width:0}.recipe-link-row input{flex:1;min-width:0}.recipe-link-row button{flex:none;min-height:44px}.recipe-source-links{display:flex;flex-direction:column;gap:6px;margin-top:8px}.recipe-source-links a{color:var(--accent-dark);font-weight:650;overflow-wrap:anywhere;text-decoration:underline;line-height:1.5}.recipe-source-links a small{display:inline;font-weight:400;color:var(--muted);margin-left:4px}.no-spend-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;color:var(--accent-dark);font-size:13px;padding-top:6px}.no-spend-row button{min-height:44px}.coverage-day.no-spend-day{border-color:var(--accent-dark);color:var(--accent-dark);background:var(--surface);font-weight:700}.coverage-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.no-spend-legend{color:var(--accent-dark);font-weight:650}
