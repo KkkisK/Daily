@@ -224,7 +224,7 @@
 .personal-batch-ratios{padding-left:24px;margin:0 0 8px}.personal-batch-ratios input{max-width:90px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--surface);color:var(--ink)}
 
 /* v2.5.1 daily refinement: preserve pinch zoom and keyboard accessibility. */
-button, a, summary, label, [role="button"], input, select, textarea {touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+button, a, summary, [role="button"] {touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
 button, summary, [role="button"], .app-header, .section-title, .page-head {-webkit-user-select:none;user-select:none;}
 input, textarea {-webkit-user-select:text;user-select:text;}
 #main:focus {outline:none;}
@@ -255,4 +255,20 @@ summary.fold-simple::marker {content:'';}
 #backupSummaryFold>summary,#backupIntervalFold>summary {font-size:13px;}
 
 /* Fast taps on blank app chrome should also retain the current zoom. */
-.app-shell,.editor {touch-action:manipulation;}
+
+
+/* v2.5.2: one native dialog scroll surface; no horizontal offsets. */
+.editor{box-sizing:border-box;width:min(100%,620px);max-width:100%;max-height:min(85dvh,850px);overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;touch-action:auto;scroll-padding-bottom:76px;scroll-behavior:auto;}
+.editor form,.editor .meal-hub{width:100%;max-width:100%;min-width:0;max-height:none;overflow:visible;touch-action:auto;}
+.editor #modalFields,.editor .form-grid,.editor .field,.editor details,.editor label{min-width:0;max-width:100%;}
+.editor .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+.editor .field.full{grid-column:1/-1;}
+.editor input:not([type=checkbox]):not([type=radio]):not([type=range]),.editor select,.editor textarea{box-sizing:border-box;min-width:0;width:100%;max-width:100%;font-size:max(16px,calc(15px * var(--font-scale,1)))!important;}
+.editor input[type=date],.editor input[type=month],.editor input[type=time],.editor input[type=datetime-local]{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;-webkit-appearance:none;appearance:none;}
+.editor input::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left;}
+.editor .personal-float-save{position:sticky;left:auto;right:auto;bottom:calc(8px + env(safe-area-inset-bottom));margin:12px 0 8px auto;width:46px;height:46px;max-width:46px;z-index:5;}
+.editor:has(input:not([type=checkbox]):not([type=radio]):focus,textarea:focus,select:focus) .personal-float-save{position:static;}
+.editor .modal-actions{flex-wrap:wrap;min-width:0;}
+.editor .saved-portion{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;}
+.saved-scale{display:flex;flex-wrap:wrap;gap:6px;}.saved-scale button{flex:1 1 65px;min-height:44px;}
+@supports not (height:1dvh){.editor{max-height:min(85vh,850px);}}
